@@ -1,0 +1,27 @@
+/* Moving gift-offer ribbon (single product + shop cards). RTL: phrases run left → right. */
+.kp-ticker{--kp-tk-a:#c2410c;--kp-tk-b:#ea580c;direction:rtl;display:flex;align-items:stretch;overflow:hidden;color:#fff;background:linear-gradient(90deg,var(--kp-tk-a),var(--kp-tk-b));font-weight:700;line-height:1;white-space:nowrap;box-sizing:border-box}
+.kp-ticker__label{flex:0 0 auto;display:flex;align-items:center;padding:0 10px;background:rgba(0,0,0,.18);position:relative;z-index:1}
+.kp-ticker__viewport{flex:1 1 auto;min-width:0;overflow:hidden;display:flex;align-items:center;-webkit-mask-image:linear-gradient(90deg,transparent,#000 18px,#000 calc(100% - 18px),transparent);mask-image:linear-gradient(90deg,transparent,#000 18px,#000 calc(100% - 18px),transparent)}
+.kp-ticker__track{display:flex;width:max-content;animation:kp-ticker var(--kp-ticker-dur,18s) linear infinite;will-change:transform}
+.kp-ticker__group{display:flex;align-items:center;flex:0 0 auto}
+.kp-ticker__item{padding:0 4px}
+.kp-ticker__sep{padding:0 10px;opacity:.7;font-size:.8em}
+.kp-ticker:hover .kp-ticker__track{animation-play-state:paused}
+@keyframes kp-ticker{from{transform:translateX(0)}to{transform:translateX(50%)}}
+
+/* Single product: under the price, before the buy button. */
+.kp-ticker--single{margin:10px 0 14px;height:40px;border-radius:10px;font-size:14px;box-shadow:0 4px 14px rgba(194,65,12,.22)}
+.kp-ticker--single .kp-ticker__label{font-size:14px;padding:0 14px}
+
+/* Shop cards: thin strip across the bottom of the photo; clicks go through to the product link. */
+.kp-ticker--card{position:absolute;inset-inline:0;bottom:0;z-index:3;height:24px;font-size:11.5px;pointer-events:none;opacity:.96;transition:opacity .2s}
+.kp-ticker--card .kp-ticker__label{padding:0 7px;font-size:11px}
+.product-grid-item:hover .kp-ticker--card,.product:hover>.product-wrapper .kp-ticker--card{opacity:0}
+@media (hover:none){.product-grid-item:hover .kp-ticker--card,.product:hover>.product-wrapper .kp-ticker--card{opacity:.96}}
+@media (max-width:480px){.kp-ticker--card{height:22px;font-size:10.5px}.kp-ticker--single{height:36px;font-size:13px}}
+
+@media (prefers-reduced-motion:reduce){
+	.kp-ticker__track{animation:none}
+	.kp-ticker__group+.kp-ticker__group{display:none}
+	.kp-ticker__viewport{-webkit-mask-image:none;mask-image:none}
+}

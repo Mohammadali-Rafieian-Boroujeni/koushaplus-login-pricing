@@ -1,0 +1,153 @@
+/* Kousha Plus — مرکز عملکرد: dashboard + marketer profile (RTL, responsive). Loaded only on page=kp-performance. */
+.kp-spm{--spm-g:#2e7d32;--spm-g2:#1b5e20;--spm-b:#1e4f8a;--spm-o:#c2410c;--spm-t:#0f4c5c;--spm-line:#dcdcde;--spm-muted:#646970}
+
+/* period filter */
+.kp-spm-filter{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0 6px}
+.kp-spm-range{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--spm-line);border-radius:8px;background:#fff}
+.kp-spm-range.is-on{border-color:var(--spm-g2);box-shadow:0 0 0 1px var(--spm-g2)}
+.kp-spm-range input[type=text]{width:7.5em;text-align:center}
+.kp-spm-period{margin:4px 0 14px;color:var(--spm-muted);font-size:12px}
+
+/* KPI cards */
+.kp-spm-kpis{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));margin-bottom:6px}
+.kp-spm-kpi .kp-hub-card__value{font-size:20px;word-break:break-word}
+.kp-spm-kpi .kp-hub-card__sub{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.kp-spm-kpi[title]{cursor:help}
+.kp-spm-defs{color:var(--spm-muted);font-size:12px;margin:6px 0 16px;max-width:900px}
+.kp-spm-ledger{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin:14px 0}
+
+/* growth chips */
+.kp-spm-g{display:inline-block;font-size:11px;line-height:1.6;padding:0 7px;border-radius:999px;background:#f0f0f1;color:#50575e;white-space:nowrap;unicode-bidi:isolate}
+.kp-spm-g--up{background:#e8f5e9;color:var(--spm-g2)}
+.kp-spm-g--down{background:#fff1e8;color:var(--spm-o)}
+.kp-spm-g--na{color:var(--spm-muted)}
+.kp-hub-card__value .kp-spm-g{font-size:18px;padding:2px 10px}
+
+/* chart */
+.kp-spm-chartbox{margin:14px 0}
+.kp-spm-chart{display:block;width:100%;height:auto;max-height:260px;overflow:visible}
+.kp-spm-chart__bar{fill:var(--spm-g)}
+.kp-spm-chart__bar:hover{fill:var(--spm-g2)}
+.kp-spm-chart__bar.is-neg{fill:var(--spm-o)}
+.kp-spm-chart__axis{stroke:#8c8f94;stroke-width:1}
+.kp-spm-chart__grid{stroke:var(--spm-line);stroke-dasharray:4 4}
+.kp-spm-chart__lbl,.kp-spm-chart__max{fill:var(--spm-muted);font-size:12px;font-family:inherit}
+
+/* lists */
+.kp-spm-lists{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0}
+.kp-spm-rank{margin:0;padding:0 18px 0 0}
+.kp-spm-rank li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid #f0f0f1}
+.kp-spm-rank li:last-child{border-bottom:0}
+.kp-spm-rank li > a{font-weight:600;color:var(--spm-b);text-decoration:none}
+.kp-spm-rank li > b{margin-inline-start:auto}
+.kp-spm-rank small{color:var(--spm-muted)}
+ul.kp-spm-rank{list-style:none;padding:0}
+
+/* tables */
+.kp-spm-tablebox{margin:14px 0}
+.kp-spm-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.kp-spm-table th a{color:inherit;text-decoration:none;white-space:nowrap}
+.kp-spm-table th.is-sorted{background:#f0f6f0}
+.kp-spm-table td{vertical-align:middle}
+.kp-spm-table small{color:var(--spm-muted)}
+
+/* profile */
+.kp-spm-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;margin:14px 0 4px;padding:16px 18px;background:#fff;border:1px solid var(--spm-line);border-radius:12px;border-top:4px solid var(--spm-t)}
+.kp-spm-back{margin:0 0 4px}
+.kp-spm-back a{text-decoration:none}
+.kp-spm-name{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px;font-size:20px}
+.kp-spm-facts{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;color:var(--spm-muted)}
+.kp-spm-facts li{margin:0}
+.kp-spm-actions{display:flex;flex-wrap:wrap;gap:6px}
+.kp-spm-cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;margin:14px 0}
+
+@media (max-width:1100px){
+	.kp-spm-lists{grid-template-columns:repeat(2,minmax(0,1fr))}
+	.kp-spm-cols{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:782px){
+	.kp-spm-lists{grid-template-columns:minmax(0,1fr)}
+	.kp-spm-kpis,.kp-spm-ledger{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+	.kp-spm-kpi{padding:12px}
+	.kp-spm-kpi .kp-hub-card__value{font-size:17px}
+	.kp-spm-filter .kp-seg{width:100%;display:flex}
+	.kp-spm-filter .kp-seg a{flex:1;text-align:center;padding:8px 4px}
+	.kp-spm-range{width:100%;box-sizing:border-box}
+	/* per-marketer table becomes cards */
+	.kp-spm-tablebox .kp-spm-table thead{display:none}
+	.kp-spm-tablebox .kp-spm-table tr{display:block;border-bottom:1px solid var(--spm-line);padding:6px 0}
+	.kp-spm-tablebox .kp-spm-table td{display:flex;justify-content:space-between;gap:10px;padding:4px 8px}
+	.kp-spm-tablebox .kp-spm-table td::before{content:attr(data-label);color:var(--spm-muted);font-size:12px}
+}
+@media (max-width:420px){
+	.kp-spm-kpis,.kp-spm-ledger{grid-template-columns:minmax(0,1fr)}
+}
+
+/* points + levels (1.20) */
+.kp-spm-lvl{display:inline-block;font-size:12px;padding:1px 10px;border-radius:999px;background:#f0f0f1;color:#50575e;font-weight:600;white-space:nowrap}
+.kp-spm-lvl--bronze{background:#f6e7da;color:#8a4b14}
+.kp-spm-lvl--silver{background:#eceff1;color:#455a64}
+.kp-spm-lvl--gold{background:#fff4d6;color:#8a6100}
+.kp-spm-lvl--diamond{background:#e3f2f7;color:var(--spm-t)}
+.kp-spm-h3{font-size:13px;margin:16px 0 6px}
+.kp-spm-progress{margin:0;padding:0;list-style:none}
+.kp-spm-progress li{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 0}
+.kp-spm-bar{display:block;height:8px;border-radius:999px;background:#f0f0f1;overflow:hidden}
+.kp-spm-bar i{display:block;height:100%;background:var(--spm-g)}
+.kp-spm-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;padding-top:6px;border-top:1px dashed var(--spm-line)}
+.kp-spm-form h3{flex-basis:100%;margin:4px 0}
+.kp-spm-form .description{flex-basis:100%;margin:0}
+.kp-spm-pos{color:var(--spm-g2);font-weight:600}
+.kp-spm-neg{color:var(--spm-o);font-weight:600}
+@media (max-width:782px){.kp-spm-progress li{grid-template-columns:minmax(0,1fr) auto}.kp-spm-progress .kp-spm-bar{grid-column:1/-1;grid-row:2}}
+
+/* v1.21 — CRM */
+.kp-crm-pill{display:inline-block;padding:1px 8px;border-radius:999px;background:#f0f0f1;font-size:12px;line-height:1.7}
+.kp-crm-st--new{background:#f0f6fc;color:#0a4b78}
+.kp-crm-st--contacted{background:#fcf9e8;color:#8a6d00}
+.kp-crm-st--interested{background:#fef3e6;color:#9a4b00}
+.kp-crm-st--ready{background:#e7f6ec;color:#00631d}
+.kp-crm-st--buyer{background:#00a32a;color:#fff}
+.kp-crm-st--lost{background:#fcf0f1;color:#8a1f1f}
+.kp-crm-funnel li{background:none}
+.kp-crm-timeline{margin:0;padding:0;list-style:none}
+.kp-crm-timeline li{border-inline-start:3px solid var(--spm-line,#dcdcde);padding:4px 10px;margin:0 0 8px}
+.kp-crm-timeline .kp-crm-note--system{border-color:#c3c4c7;color:#50575e}
+.kp-crm-timeline .kp-crm-note--call,.kp-crm-timeline .kp-crm-note--visit{border-color:#00a32a}
+.kp-crm-facts th{width:11em;padding:6px 0}.kp-crm-facts td{padding:6px 0}
+.kp-spm-filter{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.kp-spm-pages a,.kp-spm-pages b{padding:2px 6px}
+
+/* v1.22 — missions */
+.kp-spm-mst--draft{background:#f0f0f1;color:#50575e}
+.kp-spm-mst--scheduled{background:#f0f6fc;color:#0a4b78}
+.kp-spm-mst--running{background:#e7f6ec;color:#00631d}
+.kp-spm-mst--ended{background:#f6f7f7;color:#3c434a}
+.kp-spm-mst--cancelled{background:#fcf0f1;color:#8a1f1f}
+
+/* v1.22.2 guide tab */
+.kp-guide{display:grid;grid-template-columns:220px 1fr;gap:16px;align-items:start}
+.kp-guide-toc{position:sticky;top:40px}
+.kp-guide-toc ol{margin:0 18px 0 0}
+.kp-guide-body .kp-hub-panel{margin-bottom:16px}
+.kp-guide-body h2{scroll-margin-top:40px}
+.kp-guide-list li{margin-bottom:6px;line-height:1.9}
+.kp-guide-rules td:first-child{width:40%}
+.kp-guide-faq dt{font-weight:600;margin-top:10px}
+.kp-guide-faq dd{margin:4px 0 0 0;color:#50575e}
+@media (max-width:900px){.kp-guide{grid-template-columns:1fr}.kp-guide-toc{position:static}}
+
+/* v1.23 level commission + invoices */
+.kp-spm-rate-box{background:#f6f7f7;border:1px solid #dcdcde;border-radius:8px;padding:8px 12px;margin:12px 0}
+.kp-inv .kp-hub-panel{margin-top:14px}
+.kp-inv-sum{margin:10px 0;color:#50575e}
+.kp-inv-s,.kp-inv-c{display:inline-block;font-size:12px;padding:1px 10px;border-radius:999px;background:#f0f0f1;color:#50575e;font-weight:600;white-space:nowrap}
+.kp-inv-s--registered{background:#e7f6ec;color:#00631d}
+.kp-inv-s--cancelled{background:#fcf0f1;color:#8a1f1f}
+.kp-inv-c--pending{background:#fcf9e8;color:#8a6d00}
+.kp-inv-c--approved{background:#edfaef;color:#00631d}
+.kp-inv-c--paid{background:#f0f6fc;color:#0a4b78}
+.kp-inv-c--void{background:#fcf0f1;color:#8a2424}
+.kp-inv-form .form-table th{width:180px}
+.kp-inv-actions{margin-top:12px}
+.kp-inv-src{color:#8a6d00}

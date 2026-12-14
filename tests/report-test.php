@@ -13,6 +13,9 @@ $v = function ( $over ) use ( $base, $t ) { return KP_Spm_Report::verdict( array
 
 check( 'growth' === $v( array() ), 'verdict: +25% → رو به رشد' );
 check( 'steady' === $v( array( 'growth' => 5.0 ) ), 'verdict: +5% → پایدار' );
+check( 'steady' === $v( array( 'growth' => 19.9 ) ), 'verdict: +19.9% → پایدار (just under the 20% line)' );
+check( 'growth' === $v( array( 'growth' => 20.0 ) ), 'verdict: +20% → رو به رشد (the line itself counts)' );
+check( 20 === KP_Spm_Report::GROWTH, 'growth line is 20%' );
 check( 'steady' === $v( array( 'growth' => -20.0 ) ), 'verdict: −20% is under the drop threshold → پایدار' );
 check( 'drop' === $v( array( 'growth' => -30.0, 'sales' => 2800000 ) ), 'verdict: −30% → افت فروش' );
 check( 'growth' === $v( array( 'growth' => null, 'prev_sales' => 0 ) ), 'verdict: first sales ever → رو به رشد' );

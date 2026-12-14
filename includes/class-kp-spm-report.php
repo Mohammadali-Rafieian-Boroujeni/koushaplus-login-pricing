@@ -19,6 +19,7 @@ class KP_Spm_Report {
 
 	const ACTION = 'kp_spm_report';
 	const HBARS  = 15; // marketers drawn in «sales by marketer»
+	const GROWTH = 20; // «رو به رشد» from this growth percent (or first sales ever)
 
 	/* ---------- pure helpers (unit-tested) ---------- */
 
@@ -49,7 +50,7 @@ class KP_Spm_Report {
 		if ( (float) $x['sales'] <= 0 ) {
 			return 'no_sale';
 		}
-		return ( null === $g || $g >= 10 ) ? 'growth' : 'steady';
+		return ( null === $g || $g >= self::GROWTH ) ? 'growth' : 'steady';
 	}
 
 	/** $part as percent of $whole, 1 decimal; null when $whole is 0. */
@@ -449,7 +450,7 @@ class KP_Spm_Report {
 		<?php endforeach; ?>
 	</div>
 
-	<p class="kpr-muted" style="margin-top:18px">تعریف‌ها: «فعال» یعنی دست‌کم یک فعالیت ثبت‌شده در دوره. «فروش» مبلغ خالص سفارش‌های تکمیل‌شده (منهای حمل، مالیات و بازپرداخت) است. «نرخ تبدیل» = اولین خریدهای تکمیل‌شده ÷ مشتریان جدید همان دوره. «رشد» با دورهٔ قبلیِ هم‌اندازه مقایسه می‌شود. «نیازمند پیگیری»: بی‌فعالیت <?php echo esc_html( KP_Jalali::fa( $t['idle_days'] ) ); ?> روز یا بیشتر، یا فعال ولی بدون فروش. «افت فروش»: دست‌کم <?php echo esc_html( KP_Jalali::fa( $t['drop_pct'] ) ); ?>٪ کمتر از دورهٔ قبل. «رو به رشد»: رشد ۱۰٪ یا بیشتر، یا فروش تازه.</p>
+	<p class="kpr-muted" style="margin-top:18px">تعریف‌ها: «فعال» یعنی دست‌کم یک فعالیت ثبت‌شده در دوره. «فروش» مبلغ خالص سفارش‌های تکمیل‌شده (منهای حمل، مالیات و بازپرداخت) است. «نرخ تبدیل» = اولین خریدهای تکمیل‌شده ÷ مشتریان جدید همان دوره. «رشد» با دورهٔ قبلیِ هم‌اندازه مقایسه می‌شود. «نیازمند پیگیری»: بی‌فعالیت <?php echo esc_html( KP_Jalali::fa( $t['idle_days'] ) ); ?> روز یا بیشتر، یا فعال ولی بدون فروش. «افت فروش»: دست‌کم <?php echo esc_html( KP_Jalali::fa( $t['drop_pct'] ) ); ?>٪ کمتر از دورهٔ قبل. «رو به رشد»: رشد <?php echo esc_html( KP_Jalali::fa( self::GROWTH ) ); ?>٪ یا بیشتر، یا فروش تازه.</p>
 </div>
 </body></html>
 		<?php

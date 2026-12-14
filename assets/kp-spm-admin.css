@@ -151,3 +151,15 @@ ul.kp-spm-rank{list-style:none;padding:0}
 .kp-inv-form .form-table th{width:180px}
 .kp-inv-actions{margin-top:12px}
 .kp-inv-src{color:#8a6d00}
+
+/* v1.26: report buttons + per-marketer work summary */
+.kp-spm-report-btns{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 14px}
+.kp-spm-sums{margin:14px 0}
+.kp-spm-sums>summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.kp-spm-sums>summary h2{margin:0 0 0 8px}
+.kp-spm-sumgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin-top:10px}
+.kp-spm-sum{border:1px solid var(--spm-line);border-right:4px solid var(--spm-b);border-radius:8px;padding:10px 12px;background:#fff}
+.kp-spm-sum--g{border-right-color:#68de7c}.kp-spm-sum--y{border-right-color:#dba617}.kp-spm-sum--r{border-right-color:#d63638}
+.kp-spm-sum h3{margin:0 0 6px;font-size:14px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.kp-spm-sum ul{margin:0;padding-right:18px;list-style:disc;font-size:12px;line-height:1.8}
+.kp-spm-sum__adv{margin:6px 0 0;color:#0a4b78;font-weight:600;font-size:12px}

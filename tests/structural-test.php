@@ -937,5 +937,19 @@ foreach ( array( 'invoice_commission', 'invoice_note' ) as $k ) {
 	check( strpos( src( 'includes/class-kp-settings.php' ), "'$k'" ) !== false && strpos( src( 'includes/class-kp-settings.php' ), "\$out['$k']" ) !== false, "setting $k has default and is sanitized" );
 }
 
+// --- marketer report + work summary (v1.26)
+$rp = src( 'includes/class-kp-spm-report.php' );
+check( strpos( src( 'koushaplus-login-pricing.php' ), "'KP_Spm_Invoices',\n\t\t\t'KP_Spm_Report'," ) !== false, 'report: module registered with the performance center' );
+check( strpos( $rp, "public static function handle() {\n\t\tif ( ! current_user_can( KP_Spm::CAP_VIEW ) ) {\n\t\t\twp_die(" ) !== false && strpos( $rp, 'check_admin_referer( self::ACTION );' ) !== false, 'report: needs kp_spm_view and a nonce' );
+check( strpos( $rp, "in_array( \$mode, array( 'view', 'file', 'csv' ), true ) ? \$mode : 'view';" ) !== false, 'report: mode whitelisted' );
+check( strpos( $rp, 'KP_Spm_Admin::marketer_rows( $r, $t )' ) !== false && strpos( $rp, '$scope = KP_Spm_Teams::scope();' ) !== false, 'report: same rows and team scope as the dashboard (supervisor → own team)' );
+check( strpos( $rp, 'KP_Spm_Admin::request_period()' ) !== false, 'report: period parsed by the dashboard parser' );
+check( false === stripos( $rp, 'UPDATE ' ) && false === stripos( $rp, 'INSERT ' ) && false === stripos( $rp, 'DELETE ' ) && false === strpos( $rp, '$wpdb' ), 'report is read-only and runs no queries of its own' );
+check( false === strpos( $rp, '<script src' ) && false === strpos( $rp, '<link' ) && ! preg_match( '#https?://(?!www\.w3\.org/2000/svg)#', $rp ), 'report file is self-contained (no external files)' );
+check( strpos( $rp, '"\xEF\xBB\xBF"' ) !== false, 'report CSV: UTF-8 BOM for Excel' );
+check( preg_match( "/function render_summaries\(.*?\) \{\s*if \( ! current_user_can\( KP_Spm::CAP_VIEW \) \|\| ! \\\$rows \) \{/", $rp ) === 1, 'summaries: need kp_spm_view' );
+check( strpos( $sa, 'KP_Spm_Report::buttons( $r );' ) !== false && strpos( $sa, "KP_Spm_Report::render_summaries( \$rows, \$r, \$now['sales'] );" ) !== false, 'dashboard shows report buttons and the work summaries' );
+check( strpos( $sa, 'list( $pts, $bars, $max, $grp ) = self::trend( $uid, $r );' ) !== false, 'dashboard chart and report share the same trend data' );
+
 echo $fail ? "\n$fail FAILED\n" : "\nALL PASSED\n";
 exit( $fail ? 1 : 0 );

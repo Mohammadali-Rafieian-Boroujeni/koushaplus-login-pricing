@@ -238,7 +238,7 @@ class KP_Spm_Admin {
 	/* ---------- data (kp_stats_daily + ledger only) ---------- */
 
 	/** Read-only filter values from the request. */
-	private static function request_period() {
+	public static function request_period() {
 		$q = array();
 		foreach ( array( 'period', 'jf', 'jt' ) as $k ) {
 			if ( isset( $_GET[ $k ] ) && is_scalar( $_GET[ $k ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification -- read-only filter
@@ -249,7 +249,7 @@ class KP_Spm_Admin {
 	}
 
 	/** URL args that keep the chosen period. */
-	private static function period_args( array $r ) {
+	public static function period_args( array $r ) {
 		$a = array( 'period' => $r['period'] );
 		if ( 'custom' === $r['period'] ) {
 			$a['jf'] = KP_Jalali::short( $r['from'] );
@@ -419,8 +419,11 @@ class KP_Spm_Admin {
 		<?php
 	}
 
-	/** Daily (or grouped) sales chart for one marketer or everyone. */
-	private static function sales_chart( $uid, array $r ) {
+	/**
+	 * Bars of the sales trend for one marketer (or $uid 0 / a team array): array( pts, bars, max, group label ).
+	 * Shared by the dashboard chart and the downloadable report.
+	 */
+	public static function trend( $uid, array $r ) {
 		$pts  = self::chart_points( KP_Spm_Stats::series( $uid, $r['from'], $r['to'] ), $r['from'], $r['to'], 'sales' );
 		$bars = array();
 		$max  = 0.0;
@@ -430,6 +433,12 @@ class KP_Spm_Admin {
 			$bars[] = array( 'value' => $p['value'], 'tip' => $when . ': ' . self::money_text( $p['value'] ), 'label' => self::day_label( $p['from'] ) );
 		}
 		$grp = count( $pts ) && $pts[0]['from'] !== $pts[0]['to'] ? ( self::days_between( $pts[0]['from'], $pts[0]['to'] ) + 1 >= 30 ? __( 'هر ستون = ۳۰ روز', 'koushaplus' ) : __( 'هر ستون = ۷ روز', 'koushaplus' ) ) : __( 'هر ستون = یک روز', 'koushaplus' );
+		return array( $pts, $bars, $max, $grp );
+	}
+
+	/** Daily (or grouped) sales chart for one marketer or everyone. */
+	private static function sales_chart( $uid, array $r ) {
+		list( $pts, $bars, $max, $grp ) = self::trend( $uid, $r );
 		?>
 		<div class="kp-hub-panel kp-spm-chartbox">
 			<h2><?php esc_html_e( 'روند فروش', 'koushaplus' ); ?> <span class="kp-pill"><?php echo esc_html( $grp ); ?></span></h2>
@@ -443,7 +452,7 @@ class KP_Spm_Admin {
 		<?php
 	}
 
-	private static function follow_label( $why ) {
+	public static function follow_label( $why ) {
 		$m = array(
 			'never'   => __( 'هنوز هیچ فعالیتی ثبت نشده', 'koushaplus' ),
 			'idle'    => __( 'بدون فعالیت', 'koushaplus' ),
@@ -490,6 +499,7 @@ class KP_Spm_Admin {
 
 		self::notices();
 		self::filter_bar( $r, array( 'tab' => 'dashboard' ) );
+		KP_Spm_Report::buttons( $r );
 		?>
 		<section class="kp-hub-grid kp-spm-kpis">
 			<?php
@@ -545,6 +555,8 @@ class KP_Spm_Admin {
 				<p class="description"><?php esc_html_e( 'فقط بازاریابانی که کدشان فعال است. «بدون فروش» برای دوره‌های ۷ روز و بیشتر بررسی می‌شود. وضعیت بی‌فعالیتی نسبت به امروز است.', 'koushaplus' ); ?></p>
 			</div>
 		</section>
+
+		<?php KP_Spm_Report::render_summaries( $rows, $r, $now['sales'] ); ?>
 
 		<?php
 		$ob   = isset( $_GET['orderby'] ) ? sanitize_key( wp_unslash( $_GET['orderby'] ) ) : 'sales'; // phpcs:ignore WordPress.Security.NonceVerification -- read-only sorting

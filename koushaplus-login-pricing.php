@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Koushaplus Login & Dual Pricing
  * Description: ورود پیامکی مستقل، قیمت همکار، کیف پول، تسویه نقدی/چک با رأس‌گیری، ثبت و پیگیری چک صیادی، استعلام چک، پیشخوان مشتری، محل فروشگاه روی نقشه، هدیهٔ کالایی همکار، یاب فروشگاه نزدیک، درخواست همکاری، خرید اعتباری با قرارداد الکترونیکی و چک ضمانت، و بازاریابان با کد معرفی و پورسانت — ویژهٔ پخش مویرگی.
- * Version: 1.25.0
+ * Version: 1.26.0
  * Requires PHP: 7.4
  * WC requires at least: 7.0
  * Text Domain: koushaplus
@@ -10,7 +10,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'KP_VERSION', '1.25.0' );
+define( 'KP_VERSION', '1.26.0' );
 define( 'KP_FILE', __FILE__ );
 define( 'KP_PATH', plugin_dir_path( __FILE__ ) );
 define( 'KP_URL', plugin_dir_url( __FILE__ ) );
@@ -55,6 +55,7 @@ class KP_Plugin {
 			'KP_Spm_Missions',
 			'KP_Spm_Leaderboard',
 			'KP_Spm_Invoices',
+			'KP_Spm_Report',
 			'KP_Auth',
 			'KP_Portal',
 			'KP_Pricing',

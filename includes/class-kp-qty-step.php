@@ -2,14 +2,14 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Colleague quantity multiple ("مضرب همکار"): the + / − buttons move by a pack size
- * (e.g. 6), so a colleague does not click six times per pack.
+ * Add-to-cart multiple ("مضرب افزودن به سبد"): every add-to-cart click and the + / − buttons
+ * move by a pack size the admin sets (e.g. 6), so nobody clicks six times per pack.
  *
- *  - Per product (or variation) field "مضرب همکار"; variations inherit the product's.
- *  - Without one, optionally the first gift tier quantity (6:1 -> multiple of 6), so a
- *    pack always lines up with the gift.
- *  - Only for colleagues; never above the stock that is left.
- *  - Quantities added or updated in the cart are rounded up to the multiple.
+ *  - Per product (or variation, or bulk edit) field; variations inherit the product's.
+ *    Empty or 1 = one by one. Independent of the gift tiers (no fallback to them).
+ *  - For colleagues or for everyone (offers setting step_aud); never above the stock that is left.
+ *  - Quantities added or updated in the cart are rounded up to the multiple; gift lines the
+ *    offer engine adds keep their exact quantity.
  */
 class KP_Qty_Step {
 
@@ -37,15 +37,10 @@ class KP_Qty_Step {
 
 	/** The multiple for $product and the current user (1 = none). */
 	public static function step_for( $product ) {
-		if ( ! $product || ! KP_Pricing::is_colleague() ) {
+		if ( ! $product || ( 'all' !== KP_Offers::config()['step_aud'] && ! KP_Pricing::is_colleague() ) ) {
 			return 1;
 		}
-		$step = self::own( $product );
-		if ( 0 === $step && 'tier' === KP_Offers::config()['step_mode'] ) {
-			list( $tiers ) = KP_Offers::product_tiers( $product );
-			$step          = $tiers ? (int) $tiers[0][0] : 1;
-		}
-		$step = max( 1, (int) apply_filters( 'kp_qty_step', $step, $product ) );
+		$step = max( 1, (int) apply_filters( 'kp_qty_step', self::own( $product ), $product ) );
 		if ( $step > 1 && $product->managing_stock() && ! $product->backorders_allowed() && (int) $product->get_stock_quantity() < $step ) {
 			return 1; // less than one pack left: let them buy what there is
 		}
@@ -58,6 +53,7 @@ class KP_Qty_Step {
 		add_filter( 'woocommerce_add_to_cart_quantity', array( __CLASS__, 'add_quantity' ), 20, 2 );
 		add_filter( 'woocommerce_stock_amount_cart_item', array( __CLASS__, 'update_quantity' ), 20, 2 );
 		add_action( 'woocommerce_before_add_to_cart_quantity', array( __CLASS__, 'product_note' ) );
+		add_filter( 'woocommerce_loop_add_to_cart_args', array( __CLASS__, 'loop_args' ), 20, 2 );
 	}
 
 	public static function input_args( $args, $product ) {
@@ -83,6 +79,15 @@ class KP_Qty_Step {
 		return $args;
 	}
 
+	/** Shop / category "افزودن به سبد" buttons send a whole pack. */
+	public static function loop_args( $args, $product ) {
+		$step = self::step_for( $product );
+		if ( $step > 1 && $product->is_type( 'simple' ) ) {
+			$args['quantity'] = $step;
+		}
+		return $args;
+	}
+
 	public static function variation_data( $data, $product, $variation ) {
 		$step = self::step_for( $variation );
 		if ( $step > 1 ) {
@@ -95,6 +100,9 @@ class KP_Qty_Step {
 	}
 
 	public static function add_quantity( $qty, $product_id ) {
+		if ( KP_Offers::busy() ) {
+			return $qty; // a gift line: exactly as many as earned
+		}
 		$vid = isset( $_REQUEST['variation_id'] ) ? absint( $_REQUEST['variation_id'] ) : 0; // phpcs:ignore
 		$p   = wc_get_product( $vid ? $vid : $product_id );
 		$new = self::round_up( $qty, self::step_for( $p ) );
@@ -129,7 +137,7 @@ class KP_Qty_Step {
 		}
 		$step = self::step_for( $product );
 		if ( $step > 1 ) {
-			echo '<p class="kp-qty-step-note">📦 فروش همکار در بسته‌های ' . esc_html( KP_Jalali::fa( $step ) ) . ' عددی — هر کلیک + یا − یک بسته.</p>';
+			echo '<p class="kp-qty-step-note">📦 فروش در بسته‌های ' . esc_html( KP_Jalali::fa( $step ) ) . ' عددی — هر کلیک یک بسته.</p>';
 		}
 	}
 }

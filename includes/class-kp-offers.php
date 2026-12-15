@@ -4,15 +4,14 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Colleague offers ("هدیه"): free goods added to the cart automatically.
  *
- *  - Product offer: tiers on the product, e.g. "4:1, 8:3" = buy 4 get 1 free, buy 8 get 3 free.
- *    Variations without their own tiers share the parent's (quantities add up across variations).
- *  - Group offer (brand / category / attribute): e.g. 12 assorted items of brand X -> 1 free.
- *    The free item is the one whose price is the highest that does not exceed the
- *    quantity-weighted average price of the qualifying items ("میانگین رو به پایین"),
- *    chosen from the cart or from the whole group; the customer may pick another eligible item.
- *
- * Lines that earned a product offer are not counted again in a group offer.
- * Free lines are separate cart lines (cart item key "kp_offer"), priced 0, not editable.
+ * Every offer is tiers ("12:1, 24:3") counted جور or ناجور:
+ *  - جور: each exact item (a colour / variation) reaches the tiers on its own; the gift is that item.
+ *  - ناجور: items of one kind add up (variations of a product; for group offers also similar names
+ *    of one brand and deepest category, or one manual «خانوادهٔ هدیه»); the gift is the cheapest item
+ *    of that kind in the cart, and the customer may swap it for another of the same price.
+ * Offers come from tiers on the product (single-product) or from group rules (brand / category /
+ * attribute, with audience and dates). Lines that earned a product offer are not counted again in
+ * a group offer. Free lines are separate cart lines (cart item key "kp_offer"), priced 0, not editable.
  */
 class KP_Offers {
 
@@ -21,6 +20,11 @@ class KP_Offers {
 	const FAMILY = '_kp_gift_family';
 
 	private static $busy = false;
+
+	/** True while the offer engine is adding or changing gift lines (they keep their exact quantity). */
+	public static function busy() {
+		return self::$busy;
+	}
 
 	/* ---------- pure helpers (unit-tested) ---------- */
 
@@ -89,47 +93,10 @@ class KP_Offers {
 		return null;
 	}
 
-	/** Quantity-weighted average price; $lines = array( array( price, qty ), ... ). */
-	public static function weighted_price( array $lines ) {
-		$q = 0;
-		$s = 0.0;
-		foreach ( $lines as $l ) {
-			$q += max( 0, (int) $l[1] );
-			$s += max( 0.0, (float) $l[0] ) * max( 0, (int) $l[1] );
-		}
-		return $q > 0 ? $s / $q : 0.0;
-	}
-
-	/**
-	 * Pick the free item from $cands (id => price): mode 'avg' = highest price <= $cap
-	 * (falls back to the cheapest); mode 'cheapest' = the cheapest. Ties -> first given.
-	 */
-	public static function pick_free( array $cands, $cap, $mode = 'avg' ) {
-		if ( ! $cands ) {
-			return 0;
-		}
-		$cheap   = null;
-		$best    = null;
-		$best_p  = -1.0;
-		$cheap_p = INF;
-		foreach ( $cands as $id => $p ) {
-			$p = (float) $p;
-			if ( $p < $cheap_p ) {
-				$cheap_p = $p;
-				$cheap   = $id;
-			}
-			if ( $p <= $cap + 0.0001 && $p > $best_p ) {
-				$best_p = $p;
-				$best   = $id;
-			}
-		}
-		return ( 'cheapest' === $mode || null === $best ) ? $cheap : $best;
-	}
-
 	/**
 	 * The customer's own split of $n gift units over $options (id => [name, price]):
 	 * every id must be an option, quantities whole and >= 0, the sum exactly $n, and the
-	 * total value of the chosen gifts within $budget (= $n × weighted average price).
+	 * total value of the chosen gifts within $budget (= $n × the gift price).
 	 * Returns the cleaned id => qty map, or null when the split is not acceptable.
 	 */
 	public static function clean_alloc( $alloc, $n, array $options, $budget = INF ) {
@@ -176,6 +143,117 @@ class KP_Offers {
 		return $out;
 	}
 
+	/** How a group rule counts. */
+	public static function count_options() {
+		return array(
+			'jur'   => 'جور',
+			'najur' => 'ناجور',
+		);
+	}
+
+	/** A stored count value as one of count_options() — older «each» / «group» rules are ناجور. */
+	public static function count_mode( $c ) {
+		return isset( self::count_options()[ $c ] ) ? (string) $c : 'najur';
+	}
+
+	/**
+	 * ناجور piles: which items count together. $items: key => array( family, base, name, brand, cat ).
+	 * Same pile when: the same manual gift family (a family, when set, decides alone); or variations
+	 * of one product (same base); or similar names (similar_names) of a shared brand and deepest category (either may be missing).
+	 * Returns key => pile id ('f:family' or 'n:' + smallest base id). Pure; unit-tested.
+	 */
+	public static function najur_keys( array $items ) {
+		$keys = array_keys( $items );
+		$root = array_combine( $keys, $keys );
+		$find = function ( $k ) use ( &$root ) {
+			while ( $root[ $k ] !== $k ) {
+				$k = $root[ $k ];
+			}
+			return $k;
+		};
+		foreach ( $keys as $i => $a ) {
+			foreach ( array_slice( $keys, $i + 1 ) as $b ) {
+				$x = $items[ $a ];
+				$y = $items[ $b ];
+				if ( '' !== (string) $x['family'] || '' !== (string) $y['family'] ) {
+					$same = (string) $x['family'] === (string) $y['family'];
+				} else {
+					$same = (int) $x['base'] === (int) $y['base']
+						|| ( ( ! $x['brand'] || ! $y['brand'] || array_intersect( $x['brand'], $y['brand'] ) )
+							&& ( empty( $x['cat'] ) || empty( $y['cat'] ) || array_intersect( $x['cat'], $y['cat'] ) )
+							&& self::similar_names( $x['name'], $y['name'] ) );
+				}
+				if ( $same ) {
+					$ra = $find( $a );
+					$rb = $find( $b );
+					if ( $ra !== $rb ) {
+						$root[ $rb ] = $ra;
+					}
+				}
+			}
+		}
+		$id = array();
+		foreach ( $keys as $k ) {
+			$r = $find( $k );
+			if ( '' !== (string) $items[ $k ]['family'] ) {
+				$id[ $r ] = 'f:' . $items[ $k ]['family'];
+			} elseif ( ! isset( $id[ $r ] ) || ( 0 === strpos( $id[ $r ], 'n:' ) && (int) $items[ $k ]['base'] < (int) substr( $id[ $r ], 2 ) ) ) {
+				$id[ $r ] = 'n:' . (int) $items[ $k ]['base'];
+			}
+		}
+		$out = array();
+		foreach ( $keys as $k ) {
+			$out[ $k ] = $id[ $find( $k ) ];
+		}
+		return $out;
+	}
+
+	/**
+	 * Cart lines $keys in piles: جور = each exact item (variation or product), ناجور = najur_keys().
+	 * Returns pile id => array( lines, qty ).
+	 */
+	private static function piles( array $paid, array $keys, $mode ) {
+		$ids   = array();
+		$items = array();
+		$names = array();
+		foreach ( $keys as $k ) {
+			$it = $paid[ $k ];
+			if ( 'jur' === $mode ) {
+				$ids[ $k ] = 'i:' . ( $it['variation_id'] ? (int) $it['variation_id'] : (int) $it['product_id'] );
+				continue;
+			}
+			$p    = $it['data'];
+			$base = $p->is_type( 'variation' ) ? $p->get_parent_id() : $p->get_id();
+			if ( ! isset( $names[ $base ] ) ) {
+				$bp             = $base === $p->get_id() ? $p : wc_get_product( $base );
+				$names[ $base ] = $bp ? $bp->get_name() : $p->get_name();
+			}
+			$items[ $k ] = array( 'family' => self::family( $p ), 'base' => $base, 'name' => $names[ $base ], 'brand' => self::brand_ids( $p ), 'cat' => self::leaf_cats( $p ) );
+		}
+		if ( 'jur' !== $mode ) {
+			$ids = self::najur_keys( $items );
+		}
+		$out = array();
+		foreach ( $ids as $k => $pk ) {
+			if ( ! isset( $out[ $pk ] ) ) {
+				$out[ $pk ] = array( 'lines' => array(), 'qty' => 0 );
+			}
+			$out[ $pk ]['lines'][] = $k;
+			$out[ $pk ]['qty']    += (int) $paid[ $k ]['quantity'];
+		}
+		return $out;
+	}
+
+	/** Brand term IDs of a product (variations use the parent's). */
+	private static function brand_ids( $product ) {
+		if ( ! taxonomy_exists( 'product_brand' ) ) {
+			return array();
+		}
+		$pid = $product->is_type( 'variation' ) ? $product->get_parent_id() : $product->get_id();
+		$ids = wp_get_post_terms( $pid, 'product_brand', array( 'fields' => 'ids' ) );
+		return is_wp_error( $ids ) ? array() : array_map( 'intval', $ids );
+	}
+
 	/* ---------- configuration ---------- */
 
 	public static function config() {
@@ -185,31 +263,10 @@ class KP_Offers {
 			'product_aud'    => 'colleague',
 			'notify'         => 1,
 			'gift_choose'    => 1,
-			'gift_tax'       => taxonomy_exists( 'product_brand' ) ? 'product_brand' : '',
-			'gift_pool'      => 'cart',
-			'gift_similar'   => 'name',
-			'step_mode'      => 'tier',
+			'step_aud'       => 'colleague',
+			'product_count'  => 'najur',
 			'rules'          => array(),
 		) );
-	}
-
-	/** Group a product's gifts may be re-chosen within: 'all', or "taxonomy:term" (e.g. its brand). */
-	public static function group_key( $product, $tax ) {
-		if ( '' === $tax ) {
-			return 'all';
-		}
-		$pid   = $product->is_type( 'variation' ) ? $product->get_parent_id() : $product->get_id();
-		$terms = taxonomy_exists( $tax ) ? wp_get_post_terms( $pid, $tax, array( 'fields' => 'ids' ) ) : array();
-		return ( $terms && ! is_wp_error( $terms ) ) ? $tax . ':' . (int) min( $terms ) : '';
-	}
-
-	public static function group_label( $gk ) {
-		if ( 'all' === $gk ) {
-			return 'کالاهای هدیه‌دار';
-		}
-		list( $tax, $tid ) = explode( ':', $gk );
-		$t = get_term( (int) $tid, $tax );
-		return ( $t && ! is_wp_error( $t ) ) ? $t->name : '';
 	}
 
 	public static function audience_ok( $aud ) {
@@ -221,7 +278,7 @@ class KP_Offers {
 		$today = current_time( 'Y-m-d' );
 		$out   = array();
 		foreach ( self::config()['rules'] as $id => $r ) {
-			$r = wp_parse_args( $r, array( 'title' => '', 'active' => 0, 'tax' => '', 'terms' => array(), 'tiers' => array(), 'repeat' => 1, 'count' => 'each', 'pool' => 'cart', 'value' => 'avg', 'aud' => 'colleague', 'start' => '', 'end' => '' ) );
+			$r = wp_parse_args( $r, array( 'title' => '', 'active' => 0, 'tax' => '', 'terms' => array(), 'tiers' => array(), 'repeat' => 1, 'count' => 'najur', 'aud' => 'colleague', 'start' => '', 'end' => '' ) );
 			if ( empty( $r['active'] ) || ! self::audience_ok( $r['aud'] ) ) {
 				continue;
 			}
@@ -231,6 +288,7 @@ class KP_Offers {
 			if ( ! $r['tiers'] || ! $r['terms'] ) {
 				continue;
 			}
+			$r['count'] = self::count_mode( $r['count'] );
 			$out[ $id ] = $r;
 		}
 		return $out;
@@ -344,25 +402,6 @@ class KP_Offers {
 		return array_values( array_diff( $ids, $skip ) );
 	}
 
-	/** May $cand be given as the gift that $earner earned? */
-	public static function similar( $earner, $cand, $mode = 'name' ) {
-		if ( $earner->get_id() === $cand->get_id() ) {
-			return true;
-		}
-		$fa = self::family( $earner );
-		$fb = self::family( $cand );
-		if ( '' !== $fa || '' !== $fb ) {
-			return '' !== $fa && $fa === $fb;
-		}
-		if ( 'any' === $mode ) {
-			return true;
-		}
-		if ( 'cat' === $mode ) {
-			return (bool) array_intersect( self::leaf_cats( $earner ), self::leaf_cats( $cand ) );
-		}
-		return self::similar_names( $earner->get_name(), $cand->get_name() );
-	}
-
 	/* ---------- the engine ---------- */
 
 	/**
@@ -371,7 +410,7 @@ class KP_Offers {
 	 *   'free'  => offer_key => array( product_id, variation_id, variation, qty, value, label, name, parent ),
 	 *   'line'  => paid cart key => array( n, arid, hint ) — what to show under that cart line,
 	 *   'alloc' => chooser id => array( n, cap, budget, options, current, custom, label ),
-	 *   'hints' => array( text ) — only for rules that count the whole group,
+	 *   'hints' => array( text ) — kept for the cart box (no longer filled),
 	 * )
 	 */
 	public static function compute( $cart ) {
@@ -389,124 +428,85 @@ class KP_Offers {
 		$used    = array();
 		$choose  = ! empty( $cfg['gift_choose'] );
 		$alloc_s = WC()->session ? (array) WC()->session->get( 'kp_gift_alloc', array() ) : array();
-		$hint    = function ( $next, $n ) {
-			return 'با افزودن ' . KP_Jalali::fa( $next[0] ) . ' عدد دیگر از همین کالا، ' . ( $n > 0 ? 'در مجموع ' . KP_Jalali::fa( $next[1] ) . ' هدیه' : KP_Jalali::fa( $next[1] ) . ' هدیه' ) . ' می‌گیرید.';
-		};
 
-		// Product offers: every product earns its own gifts (4 -> 1, 8 -> 3), by default from itself.
+		// Single-product offers: tiers on the product; ناجور pools its variations, جور counts each.
 		if ( self::audience_ok( $cfg['product_aud'] ) ) {
-			$rep = ! empty( $cfg['repeat_product'] );
+			$jur = 'jur' === $cfg['product_count'];
 			$src = array();
 			foreach ( $paid as $k => $it ) {
 				list( $tiers, $sid ) = self::product_tiers( $it['data'] );
 				if ( ! $tiers ) {
 					continue;
 				}
+				if ( $jur ) {
+					$sid = $it['variation_id'] ? (int) $it['variation_id'] : (int) $it['product_id'];
+				}
 				if ( ! isset( $src[ $sid ] ) ) {
 					$src[ $sid ] = array( 'tiers' => $tiers, 'qty' => 0, 'lines' => array() );
 				}
 				$src[ $sid ]['qty']    += (int) $it['quantity'];
 				$src[ $sid ]['lines'][] = $k;
+				$used[ $k ]             = 1;
 			}
 			foreach ( $src as $sid => $s ) {
-				foreach ( $s['lines'] as $k ) {
-					$used[ $k ] = 1;
-				}
-				list( $first, $line, $price ) = self::cheapest( $paid, $s['lines'] );
-				$n    = self::free_for( $s['qty'], $s['tiers'], $rep );
-				$next = self::next_tier( $s['qty'], $s['tiers'], $rep );
-				$res['line'][ $first ] = array( 'n' => $n, 'arid' => '', 'hint' => $next ? $hint( $next, $n ) : '' );
-				if ( $n <= 0 ) {
-					continue;
-				}
-				$default = array( 'p:' . $sid => self::free_line( $line, $n, $price, 'هدیهٔ خرید ' . KP_Jalali::fa( $s['qty'] ) . ' عدد', $first ) );
-				if ( ! $choose ) {
-					$res['free'] += $default;
-					continue;
-				}
-				list( $cands, $meta ) = self::similar_cands( $line['data'], $paid, $cfg, null );
-				$arid = 'p' . $sid;
-				self::allocate( $res, $arid, $n, $cands, $meta, $price, $default, $line['data']->get_name(), $alloc_s, $first );
-				$res['line'][ $first ]['arid'] = $arid;
+				self::give( $res, 'p' . $sid, $paid, $s['lines'], $s['qty'], $s['tiers'], ! empty( $cfg['repeat_product'] ), $jur ? 'jur' : 'najur', 'هدیهٔ خرید ' . KP_Jalali::fa( $s['qty'] ) . ' عدد', 'از همین کالا', $choose, $alloc_s );
 			}
 		}
 
 		// Group offers (brand / category / attribute).
 		foreach ( self::active_rules() as $rid => $r ) {
-			$rep   = ! empty( $r['repeat'] );
-			$src   = array();
-			$all   = array();
-			$total = 0;
+			$all = array();
 			foreach ( $paid as $k => $it ) {
-				if ( isset( $used[ $k ] ) || ! self::in_rule( $it['data'], $r ) ) {
-					continue;
+				if ( ! isset( $used[ $k ] ) && self::in_rule( $it['data'], $r ) ) {
+					$all[]      = $k;
+					$used[ $k ] = 1;
 				}
-				$p   = $it['data'];
-				$pid = $p->is_type( 'variation' ) ? $p->get_parent_id() : $p->get_id();
-				if ( ! isset( $src[ $pid ] ) ) {
-					$src[ $pid ] = array( 'qty' => 0, 'lines' => array() );
-				}
-				$src[ $pid ]['qty']    += (int) $it['quantity'];
-				$src[ $pid ]['lines'][] = $k;
-				$all[]                  = $k;
-				$total                 += (int) $it['quantity'];
-				$used[ $k ]             = 1;
 			}
-			if ( ! $total ) {
+			if ( ! $all ) {
 				continue;
 			}
-			if ( 'group' !== $r['count'] ) {
-				// Every product meets the tiers on its own; its gifts come from products like it.
-				foreach ( $src as $pid => $s ) {
-					list( $first, $line, $price ) = self::cheapest( $paid, $s['lines'] );
-					$n    = self::free_for( $s['qty'], $r['tiers'], $rep );
-					$next = self::next_tier( $s['qty'], $r['tiers'], $rep );
-					$res['line'][ $first ] = array( 'n' => $n, 'arid' => '', 'hint' => $next ? $hint( $next, $n ) : '' );
-					if ( $n <= 0 ) {
-						continue;
-					}
-					$default = array( 'g:' . $rid . ':' . $pid => self::free_line( $line, $n, $price, 'هدیهٔ «' . self::rule_label( $r ) . '»', $first ) );
-					if ( ! $choose ) {
-						$res['free'] += $default;
-						continue;
-					}
-					list( $cands, $meta ) = self::similar_cands( $line['data'], $paid, $cfg, $r );
-					$arid = 'g' . $rid . '_' . $pid;
-					self::allocate( $res, $arid, $n, $cands, $meta, $price, $default, $line['data']->get_name(), $alloc_s, $first );
-					$res['line'][ $first ]['arid'] = $arid;
-				}
-				continue;
+			$najur = 'najur' === $r['count'];
+			foreach ( self::piles( $paid, $all, $r['count'] ) as $pk => $pile ) {
+				$label = 'هدیهٔ «' . self::rule_label( $r ) . '»' . ( $najur ? ' (' . KP_Jalali::fa( $pile['qty'] ) . ' عدد ناجور)' : '' );
+				self::give( $res, 'g' . $rid . '_' . substr( md5( $pk ), 0, 8 ), $paid, $pile['lines'], $pile['qty'], $r['tiers'], ! empty( $r['repeat'] ), $r['count'], $label, $najur ? 'از همین کالا یا هم‌نوع‌هایش' : 'از همین کالا', $choose, $alloc_s );
 			}
-			// The whole group counts together (e.g. 12 assorted items -> 1 gift).
-			$label = self::rule_label( $r );
-			$n     = self::free_for( $total, $r['tiers'], $rep );
-			$next  = self::next_tier( $total, $r['tiers'], $rep );
-			if ( $next ) {
-				$res['hints'][] = KP_Jalali::fa( $next[0] ) . ' عدد دیگر از «' . $label . '» بیفزایید تا ' . KP_Jalali::fa( $next[1] ) . ' هدیه بگیرید.';
-			}
-			if ( $n <= 0 ) {
-				continue;
-			}
-			$cands = array();
-			$meta  = array();
-			$wl    = array();
-			foreach ( $all as $k ) {
-				self::add_cand( $cands, $meta, $paid[ $k ] );
-				$wl[] = array( (float) $paid[ $k ]['data']->get_price(), (int) $paid[ $k ]['quantity'] );
-			}
-			if ( 'group' === $r['pool'] ) {
-				foreach ( self::group_products( $r ) as $p ) {
-					self::add_cand_product( $cands, $meta, $p );
-				}
-			}
-			$cap    = self::weighted_price( $wl );
-			$prices = array_map( function ( $c ) { return $c[1]; }, $cands );
-			$pick   = self::pick_free( $prices, $cap, $r['value'] );
-			$line   = array( 'product_id' => $meta[ $pick ][0], 'variation_id' => $meta[ $pick ][1], 'variation' => $meta[ $pick ][2], 'data' => null );
-			$def    = array( 'g:' . $rid => array_merge( self::free_line( $line, $n, $cands[ $pick ][1], 'هدیهٔ «' . $label . '» (' . KP_Jalali::fa( $total ) . ' عدد)', $all[0] ), array( 'name' => $cands[ $pick ][0] ) ) );
-			self::allocate( $res, 'g' . $rid, $n, $cands, $meta, $cap, $def, $label, $alloc_s, $all[0] );
 		}
 		return $res;
+	}
+
+	/**
+	 * Gifts of one pile (cart lines $lines, $qty units): the hint under its cheapest line, and
+	 * $n gifts of that cheapest item. ناجور lets the customer swap among pile items of the same
+	 * (lowest) price; جور never swaps. $id: 'p…' / 'g…' — free key "$id[0]:rest", chooser id $id.
+	 */
+	private static function give( array &$res, $id, array $paid, array $lines, $qty, array $tiers, $rep, $mode, $label, $more, $choose, array $alloc_s ) {
+		list( $first, $line, $price ) = self::cheapest( $paid, $lines );
+		$n    = self::free_for( $qty, $tiers, $rep );
+		$next = self::next_tier( $qty, $tiers, $rep );
+		$res['line'][ $first ] = array(
+			'n'    => $n,
+			'arid' => '',
+			'hint' => $next ? 'با افزودن ' . KP_Jalali::fa( $next[0] ) . ' عدد دیگر ' . $more . '، ' . ( $n > 0 ? 'در مجموع ' : '' ) . KP_Jalali::fa( $next[1] ) . ' هدیه می‌گیرید.' : '',
+		);
+		if ( $n <= 0 ) {
+			return;
+		}
+		$default = array( $id[0] . ':' . substr( $id, 1 ) => self::free_line( $line, $n, $price, $label, $first ) );
+		$cands   = array();
+		$meta    = array();
+		if ( $choose && 'najur' === $mode ) {
+			foreach ( $lines as $k ) {
+				if ( abs( (float) $paid[ $k ]['data']->get_price() - $price ) < 0.0001 ) {
+					self::add_cand( $cands, $meta, $paid[ $k ] );
+				}
+			}
+		}
+		if ( count( $cands ) < 2 ) {
+			$res['free'] += $default;
+			return;
+		}
+		self::allocate( $res, $id, $n, $cands, $meta, $price, $default, $line['data']->get_name(), $alloc_s, $first );
+		$res['line'][ $first ]['arid'] = $id;
 	}
 
 	/** The cheapest cart line among $keys: array( key, line, price ). */
@@ -534,54 +534,12 @@ class KP_Offers {
 		);
 	}
 
-	/**
-	 * Items the gifts of $earner may be taken from: products of the same kind (similar())
-	 * within its brand (gift_tax) — or within the rule — from the cart, plus the whole
-	 * group when the "group" pool is chosen.
-	 */
-	private static function similar_cands( $earner, array $paid, array $cfg, $rule ) {
-		$mode  = (string) $cfg['gift_similar'];
-		$scope = $rule ? '' : self::group_key( $earner, (string) $cfg['gift_tax'] );
-		$cands = array();
-		$meta  = array();
-		foreach ( $paid as $it ) {
-			$p  = $it['data'];
-			$in = $rule ? self::in_rule( $p, $rule ) : ( '' === $scope || 'all' === $scope || self::group_key( $p, (string) $cfg['gift_tax'] ) === $scope );
-			if ( $in && self::similar( $earner, $p, $mode ) ) {
-				self::add_cand( $cands, $meta, $it );
-			}
-		}
-		$pool = null;
-		if ( $rule && 'group' === $rule['pool'] ) {
-			$pool = $rule;
-		} elseif ( ! $rule && 'group' === $cfg['gift_pool'] && '' !== $scope && 'all' !== $scope ) {
-			list( $tax, $tid ) = explode( ':', $scope );
-			$pool = array( 'tax' => $tax, 'terms' => array( (int) $tid ) );
-		}
-		if ( $pool ) {
-			foreach ( self::group_products( $pool ) as $p ) {
-				if ( self::similar( $earner, $p, $mode ) ) {
-					self::add_cand_product( $cands, $meta, $p );
-				}
-			}
-		}
-		return array( $cands, $meta );
-	}
-
 	/** Add a cart line as a gift candidate: $cands id => [name, price], $meta id => [product, variation, attrs]. */
 	private static function add_cand( array &$cands, array &$meta, array $it ) {
 		$id = $it['variation_id'] ? (int) $it['variation_id'] : (int) $it['product_id'];
 		if ( ! isset( $cands[ $id ] ) ) {
 			$cands[ $id ] = array( $it['data']->get_name(), (float) $it['data']->get_price() );
 			$meta[ $id ]  = array( (int) $it['product_id'], (int) $it['variation_id'], isset( $it['variation'] ) ? (array) $it['variation'] : array() );
-		}
-	}
-
-	private static function add_cand_product( array &$cands, array &$meta, $p ) {
-		$id = $p->get_id();
-		if ( ! isset( $cands[ $id ] ) && (float) $p->get_price() > 0 ) {
-			$cands[ $id ] = array( $p->get_name(), (float) $p->get_price() );
-			$meta[ $id ]  = array( $id, 0, array() );
 		}
 	}
 
@@ -641,33 +599,6 @@ class KP_Offers {
 				'value'        => (float) $o[1],
 				'name'         => $o[0],
 			);
-		}
-		return $out;
-	}
-
-	/** Purchasable simple products of a group rule (for the "whole group" pool). */
-	public static function group_products( array $r ) {
-		$key = 'kp_offer_grp_' . md5( wp_json_encode( array( $r['tax'], $r['terms'] ) ) );
-		$ids = get_transient( $key );
-		if ( false === $ids ) {
-			$ids = get_posts( array(
-				'post_type'      => 'product',
-				'post_status'    => 'publish',
-				'fields'         => 'ids',
-				'posts_per_page' => 60,
-				'tax_query'      => array( // phpcs:ignore
-					array( 'taxonomy' => $r['tax'], 'field' => 'term_id', 'terms' => array_map( 'intval', $r['terms'] ) ),
-					array( 'taxonomy' => 'product_type', 'field' => 'slug', 'terms' => array( 'simple' ) ),
-				),
-			) );
-			set_transient( $key, $ids, 10 * MINUTE_IN_SECONDS );
-		}
-		$out = array();
-		foreach ( (array) $ids as $id ) {
-			$p = wc_get_product( $id );
-			if ( $p && $p->is_purchasable() && $p->is_in_stock() ) {
-				$out[] = $p;
-			}
 		}
 		return $out;
 	}
@@ -1057,7 +988,7 @@ class KP_Offers {
 		echo '</div>';
 	}
 
-	/** The gift chooser: split N gifts over items of the same kind, within the value budget. */
+	/** The gift chooser: split N gifts over same-kind items of the gift's (lowest) price. */
 	private static function alloc_form( $rid, array $a, $compact ) {
 		printf(
 			'<div class="kp-alloc%s" data-rule="%s" data-n="%d" data-budget="%s"%s>',
@@ -1070,7 +1001,7 @@ class KP_Offers {
 		if ( ! $compact ) {
 			echo '<p class="kp-alloc__title">🎯 ' . esc_html( KP_Jalali::fa( $a['n'] ) ) . ' هدیهٔ «' . esc_html( $a['label'] ) . '»</p>';
 		}
-		echo '<p class="kp-alloc__help">' . esc_html( KP_Jalali::fa( $a['n'] ) ) . ' هدیه را میان این کالاها بچینید. سقف ارزش: <b>' . wp_kses_post( wc_price( $a['budget'] ) ) . '</b></p>';
+		echo '<p class="kp-alloc__help">' . esc_html( KP_Jalali::fa( $a['n'] ) ) . ' هدیه را میان این کالاهای هم‌نوع و هم‌قیمت بچینید.</p>';
 		echo '<ul class="kp-alloc__list">';
 		foreach ( $a['options'] as $id => $o ) {
 			$q = isset( $a['current'][ $id ] ) ? (int) $a['current'][ $id ] : 0;
@@ -1130,7 +1061,7 @@ class KP_Offers {
 		}
 		foreach ( self::active_rules() as $r ) {
 			if ( self::in_rule( $product, $r ) ) {
-				$lines[] = 'از همهٔ کالاهای «' . self::rule_label( $r ) . '»: ' . self::tiers_text( $r['tiers'] ) . ( $r['end'] ? ' — تا ' . KP_Jalali::from_ymd( $r['end'] ) : '' );
+				$lines[] = ( 'jur' === $r['count'] ? 'از هر کالای «' . self::rule_label( $r ) . '» (جور، هر رنگ جداگانه)' : 'از کالاهای هم‌نوع «' . self::rule_label( $r ) . '» (ناجور)' ) . ': ' . self::tiers_text( $r['tiers'] ) . ( $r['end'] ? ' — تا ' . KP_Jalali::from_ymd( $r['end'] ) : '' );
 			}
 		}
 		return $lines;
@@ -1188,7 +1119,7 @@ class KP_Offers {
 				echo '<p class="kp-gift-cart">در سبد شما: ' . esc_html( KP_Jalali::fa( $in_cart ) ) . ' عدد ← <b>' . esc_html( KP_Jalali::fa( self::free_for( $in_cart, $tiers, $rep ) ) ) . '</b> هدیه</p>';
 			}
 			if ( ! empty( $cfg['gift_choose'] ) ) {
-				echo '<p class="kp-gift-mix">💡 هدیه به‌طور پیش‌فرض از همین کالاست؛ در سبد می‌توانید شمار هدیه‌ها را میان کالاهای' . ( '' !== $cfg['gift_tax'] ? ' همان برند' : ' هدیه‌دار' ) . ' با قیمت تا سقف میانگین بچینید.</p>';
+				echo '<p class="kp-gift-mix">💡 ' . ( 'jur' === $cfg['product_count'] ? 'هر رنگ جداگانه شمرده می‌شود و هدیه از همان رنگ است.' : 'رنگ‌ها با هم شمرده می‌شوند و هدیه از ارزان‌ترین رنگی است که برداشته‌اید؛ در سبد می‌توانید رنگ هدیه را عوض کنید.' ) . '</p>';
 			}
 			array_shift( $lines ); // the tier line is already shown as a table
 		}
@@ -1243,7 +1174,7 @@ class KP_Offers {
 			}
 			$label = self::rule_label( $r );
 			foreach ( $r['tiers'] as $t ) {
-				$items[] = KP_Jalali::fa( $t[0] ) . ' عدد از «' . $label . '»' . ( 'group' === $r['count'] ? ' (ترکیبی)' : '' ) . ' = ' . KP_Jalali::fa( $t[1] ) . ' هدیه';
+				$items[] = KP_Jalali::fa( $t[0] ) . ' عدد از «' . $label . '»' . ( 'jur' === $r['count'] ? ' (جور)' : ' (ناجور)' ) . ' = ' . KP_Jalali::fa( $t[1] ) . ' هدیه';
 			}
 			if ( $r['end'] ) {
 				$items[] = 'آفر «' . $label . '» تا ' . KP_Jalali::from_ymd( $r['end'] );

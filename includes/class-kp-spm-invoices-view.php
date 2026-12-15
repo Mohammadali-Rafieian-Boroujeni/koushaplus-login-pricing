@@ -309,7 +309,7 @@ class KP_Spm_Invoices_View {
 		}
 		$ri = KP_Marketer::rate_info( $uid );
 		?>
-		<section class="kp-card kp-spm-inv" id="kp-invoices">
+		<section class="kp-card kp-spm-inv" id="kp-invoices" data-nav="<?php esc_attr_e( 'فاکتورها', 'koushaplus' ); ?>">
 			<div class="kp-card__head"><h3><?php esc_html_e( 'فاکتورهای فروش من', 'koushaplus' ); ?></h3><span><?php echo esc_html( sprintf( /* translators: %s: rate */ __( 'درصد فعلی شما %s', 'koushaplus' ), KP_Jalali::fa( $ri[0] ) . '٪' ) ); ?></span></div>
 			<?php if ( $can ) : ?>
 				<details<?php echo $list ? '' : ' open'; ?>>
@@ -332,16 +332,16 @@ class KP_Spm_Invoices_View {
 			<?php endif; ?>
 			<?php if ( $list ) : ?>
 				<div class="kp-table-wrap">
-					<table class="kp-table kp-inv-mine">
+					<table class="kp-table kp-table--cards kp-inv-mine">
 						<thead><tr><th><?php esc_html_e( 'فاکتور', 'koushaplus' ); ?></th><th><?php esc_html_e( 'تاریخ', 'koushaplus' ); ?></th><th><?php esc_html_e( 'مبلغ', 'koushaplus' ); ?></th><th><?php esc_html_e( 'پورسانت', 'koushaplus' ); ?></th><th><?php esc_html_e( 'وضعیت', 'koushaplus' ); ?></th></tr></thead>
 						<tbody>
 						<?php foreach ( $list as $inv ) : $row = KP_Spm_Invoices::commission_row( $inv ); ?>
 							<tr>
-								<td dir="ltr"><?php echo esc_html( $inv->invoice_no ); ?></td>
-								<td><?php echo esc_html( KP_Jalali::from_ymd( $inv->invoice_date ) ); ?></td>
-								<td><?php echo self::money( $inv->amount ); // phpcs:ignore ?></td>
-								<td><?php echo 'registered' === $inv->status ? self::money( $inv->commission ) : '—'; // phpcs:ignore ?></td>
-								<td><?php echo esc_html( self::marketer_status( $inv, $row ) ); ?>
+								<td data-label="<?php esc_attr_e( 'فاکتور', 'koushaplus' ); ?>"><span dir="ltr"><?php echo esc_html( $inv->invoice_no ); ?></span></td>
+								<td data-label="<?php esc_attr_e( 'تاریخ', 'koushaplus' ); ?>"><?php echo esc_html( KP_Jalali::from_ymd( $inv->invoice_date ) ); ?></td>
+								<td data-label="<?php esc_attr_e( 'مبلغ', 'koushaplus' ); ?>"><?php echo self::money( $inv->amount ); // phpcs:ignore ?></td>
+								<td data-label="<?php esc_attr_e( 'پورسانت', 'koushaplus' ); ?>"><?php echo 'registered' === $inv->status ? self::money( $inv->commission ) : '—'; // phpcs:ignore ?></td>
+								<td class="kp-td-wide" data-label="<?php esc_attr_e( 'وضعیت', 'koushaplus' ); ?>"><?php echo esc_html( self::marketer_status( $inv, $row ) ); ?>
 									<?php if ( $can && 'draft' === $inv->status && 'marketer' === $inv->source ) : ?>
 										<form method="post" class="kp-inline-form">
 											<input type="hidden" name="kp_inv_do" value="withdraw"><input type="hidden" name="id" value="<?php echo (int) $inv->id; ?>">

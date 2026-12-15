@@ -809,7 +809,7 @@ class KP_Spm_Missions {
 		}
 		$today = current_time( 'Y-m-d' );
 		?>
-		<section class="kp-card kp-spm-missions" id="kp-missions">
+		<section class="kp-card kp-spm-missions" id="kp-missions" data-nav="<?php esc_attr_e( 'مأموریت‌ها', 'koushaplus' ); ?>">
 			<div class="kp-card__head"><h3><?php esc_html_e( 'مأموریت‌های من', 'koushaplus' ); ?></h3><span><?php echo esc_html( sprintf( /* translators: %s: count */ __( '%s مأموریت فعال', 'koushaplus' ), self::num( count( $run ) ) ) ); ?></span></div>
 			<?php foreach ( $run as $m ) : ?>
 				<?php

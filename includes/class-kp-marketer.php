@@ -967,7 +967,9 @@ class KP_Marketer {
 				<div class="kp-alert kp-alert--warn">کد شما غیرفعال است؛ از این پس برای خرید مشتریان پورسانتی ثبت نمی‌شود. پورسانت‌های پیشین طبق روال پرداخت می‌شوند.</div>
 			<?php endif; ?>
 
-			<section class="kp-stats">
+			<nav class="kp-mkt-nav" aria-label="بخش‌های پنل" hidden></nav>
+
+			<section class="kp-stats kp-mkt-stats" id="kp-summary" data-nav="خلاصه">
 				<div class="kp-stat"><span class="kp-stat__label">مشتریان معرفی‌شده</span><b class="kp-stat__value"><?php echo esc_html( KP_Jalali::fa( count( $custs ) ) ); ?></b><small><?php echo esc_html( KP_Jalali::fa( count( array_filter( $custs, function ( $c ) { return $c['n'] > 0; } ) ) ) ); ?> مشتری خرید کرده</small></div>
 				<div class="kp-stat"><span class="kp-stat__label">فروش ایجادشده</span><b class="kp-stat__value"><?php echo wp_kses_post( wc_price( $sales ) ); ?></b><small>مبلغ خالص خرید مشتریان</small></div>
 				<div class="kp-stat kp-stat--green"><span class="kp-stat__label">قابل پرداخت</span><b class="kp-stat__value"><?php echo wp_kses_post( wc_price( $t['approved']['s'] ) ); ?></b><small><?php echo esc_html( KP_Jalali::fa( $t['approved']['n'] ) ); ?> سپارش</small></div>
@@ -975,7 +977,7 @@ class KP_Marketer {
 				<div class="kp-stat"><span class="kp-stat__label">پرداخت‌شده تاکنون</span><b class="kp-stat__value"><?php echo wp_kses_post( wc_price( $t['paid']['s'] ) ); ?></b></div>
 			</section>
 
-			<section class="kp-card">
+			<section class="kp-card" id="kp-chart" data-nav="نمودار">
 				<div class="kp-card__head"><h3>پورسانت شش ماه اخیر</h3></div>
 				<div class="kp-bars" role="img" aria-label="نمودار پورسانت ماهانه">
 					<?php foreach ( $month as $m ) : $h = (int) round( 100 * $m['s'] / $max ); ?>
@@ -991,21 +993,21 @@ class KP_Marketer {
 			<?php KP_Spm_Crm_View::render_panel( $uid ); ?>
 			<?php KP_Spm_Invoices_View::render_panel( $uid ); ?>
 
-			<section class="kp-card">
+			<section class="kp-card" id="kp-customers" data-nav="مشتریان">
 				<div class="kp-card__head"><h3>مشتریان شما</h3><span><?php echo esc_html( KP_Jalali::fa( count( $custs ) ) ); ?> مشتری</span></div>
 				<?php if ( ! $custs ) : ?>
 					<p class="kp-muted">هنوز مشتری‌ای با کد شما ثبت‌نام نکرده است. پیوند معرفی را برای فروشگاه‌ها بفرستید.</p>
 				<?php else : ?>
-					<div class="kp-table-wrap"><table class="kp-table">
+					<div class="kp-table-wrap"><table class="kp-table kp-table--cards">
 						<thead><tr><th>مشتری</th><th>تاریخ معرفی</th><th>سپارش</th><th>خرید</th><th>آخرین خرید</th></tr></thead>
 						<tbody>
 						<?php foreach ( $custs as $c ) : ?>
 							<tr>
-								<td><b><?php echo esc_html( $c['name'] ); ?></b><?php echo $c['coll'] ? ' <span class="kp-chip kp-chip--gold">همکار</span>' : ''; ?><br><small class="kp-muted"><?php echo esc_html( trim( $c['city'] . ' ' ) ); ?> <span dir="ltr"><?php echo esc_html( KP_Jalali::fa( $c['mobile'] ) ); ?></span></small></td>
-								<td><?php echo esc_html( $c['since'] ? KP_Jalali::from_ymd( substr( $c['since'], 0, 10 ) ) : '—' ); ?></td>
-								<td><?php echo esc_html( KP_Jalali::fa( $c['n'] ) ); ?></td>
-								<td><?php echo wp_kses_post( wc_price( $c['sales'] ) ); ?></td>
-								<td><?php echo esc_html( $c['last'] ? KP_Jalali::from_ymd( substr( $c['last'], 0, 10 ) ) : '—' ); ?></td>
+								<td class="kp-td-main"><b><?php echo esc_html( $c['name'] ); ?></b><?php echo $c['coll'] ? ' <span class="kp-chip kp-chip--gold">همکار</span>' : ''; ?><br><small class="kp-muted"><?php echo esc_html( trim( $c['city'] . ' ' ) ); ?> <span dir="ltr"><?php echo esc_html( KP_Jalali::fa( $c['mobile'] ) ); ?></span></small></td>
+								<td data-label="تاریخ معرفی"><?php echo esc_html( $c['since'] ? KP_Jalali::from_ymd( substr( $c['since'], 0, 10 ) ) : '—' ); ?></td>
+								<td data-label="سپارش"><?php echo esc_html( KP_Jalali::fa( $c['n'] ) ); ?></td>
+								<td data-label="خرید"><?php echo wp_kses_post( wc_price( $c['sales'] ) ); ?></td>
+								<td data-label="آخرین خرید"><?php echo esc_html( $c['last'] ? KP_Jalali::from_ymd( substr( $c['last'], 0, 10 ) ) : '—' ); ?></td>
 							</tr>
 						<?php endforeach; ?>
 						</tbody>
@@ -1013,27 +1015,27 @@ class KP_Marketer {
 				<?php endif; ?>
 			</section>
 
-			<section class="kp-card">
+			<section class="kp-card" id="kp-commissions" data-nav="پورسانت‌ها">
 				<div class="kp-card__head"><h3>ریز پورسانت‌ها</h3><span>۱۰۰ مورد اخیر</span></div>
 				<?php if ( ! $rows ) : ?>
 					<p class="kp-muted">هنوز پورسانتی ثبت نشده است.</p>
 				<?php else : ?>
-					<div class="kp-table-wrap"><table class="kp-table">
+					<div class="kp-table-wrap"><table class="kp-table kp-table--cards">
 						<thead><tr><th>تاریخ</th><th>سپارش</th><th>مشتری</th><th>مبلغ خرید</th><th>پورسانت</th><th>وضعیت</th></tr></thead>
 						<tbody>
 						<?php foreach ( $rows as $r ) : ?>
 							<tr class="is-<?php echo esc_attr( $r->status ); ?>">
-								<td><?php echo esc_html( KP_Jalali::from_ymd( substr( $r->created_at, 0, 10 ) ) ); ?></td>
+								<td data-label="تاریخ"><?php echo esc_html( KP_Jalali::from_ymd( substr( $r->created_at, 0, 10 ) ) ); ?></td>
 								<?php if ( 'order' !== $r->kind ) : ?>
-									<td colspan="3"><b><?php echo esc_html( self::kind_label( $r->kind ) ); ?></b><?php echo $r->note ? ' — ' . esc_html( $r->note ) : ''; ?></td>
-									<td><b><?php echo wp_kses_post( wc_price( $r->amount ) ); ?></b></td>
+									<td colspan="3" class="kp-td-wide"><b><?php echo esc_html( self::kind_label( $r->kind ) ); ?></b><?php echo $r->note ? ' — ' . esc_html( $r->note ) : ''; ?></td>
+									<td data-label="پورسانت"><b><?php echo wp_kses_post( wc_price( $r->amount ) ); ?></b></td>
 								<?php else : ?>
-								<td dir="ltr">#<?php echo esc_html( KP_Jalali::fa( $r->order_id ) ); ?></td>
-								<td><?php echo esc_html( self::customer_label( $r->customer_id ) ); ?></td>
-								<td><?php echo wp_kses_post( wc_price( $r->base ) ); ?></td>
-								<td><b><?php echo wp_kses_post( wc_price( $r->amount ) ); ?></b> <small class="kp-muted">(<?php echo esc_html( KP_Jalali::fa( (float) $r->rate ) ); ?>٪)</small></td>
+								<td data-label="سپارش"><span dir="ltr">#<?php echo esc_html( KP_Jalali::fa( $r->order_id ) ); ?></span></td>
+								<td class="kp-td-wide" data-label="مشتری"><?php echo esc_html( self::customer_label( $r->customer_id ) ); ?></td>
+								<td data-label="مبلغ خرید"><?php echo wp_kses_post( wc_price( $r->base ) ); ?></td>
+								<td data-label="پورسانت"><b><?php echo wp_kses_post( wc_price( $r->amount ) ); ?></b> <small class="kp-muted">(<?php echo esc_html( KP_Jalali::fa( (float) $r->rate ) ); ?>٪)</small></td>
 								<?php endif; ?>
-								<td><span class="kp-badge kp-badge--mkt-<?php echo esc_attr( $r->status ); ?>"><?php echo esc_html( self::status_label( $r->status ) ); ?></span><?php echo 'paid' === $r->status && $r->paid_at ? '<br><small class="kp-muted">' . esc_html( KP_Jalali::from_ymd( substr( $r->paid_at, 0, 10 ) ) . ( $r->payout_ref ? ' — ' . $r->payout_ref : '' ) ) . '</small>' : ''; ?></td>
+								<td data-label="وضعیت"><span class="kp-badge kp-badge--mkt-<?php echo esc_attr( $r->status ); ?>"><?php echo esc_html( self::status_label( $r->status ) ); ?></span><?php echo 'paid' === $r->status && $r->paid_at ? '<br><small class="kp-muted">' . esc_html( KP_Jalali::from_ymd( substr( $r->paid_at, 0, 10 ) ) . ( $r->payout_ref ? ' — ' . $r->payout_ref : '' ) ) . '</small>' : ''; ?></td>
 							</tr>
 						<?php endforeach; ?>
 						</tbody>

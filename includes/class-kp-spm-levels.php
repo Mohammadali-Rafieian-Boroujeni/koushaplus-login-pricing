@@ -411,7 +411,7 @@ class KP_Spm_Levels {
 			return KP_Jalali::fa( '' !== $r ? (float) $r : $def ) . '٪';
 		};
 		?>
-		<section class="kp-card kp-spm-level" id="kp-level">
+		<section class="kp-card kp-spm-level" id="kp-level" data-nav="<?php esc_attr_e( 'سطح من', 'koushaplus' ); ?>">
 			<div class="kp-card__head"><h3><?php esc_html_e( 'سطح من', 'koushaplus' ); ?></h3><span class="kp-spm-lvl kp-spm-lvl--<?php echo esc_attr( $keys[ $idx ] ); ?>"><?php echo esc_html( self::name( $idx, $lv ) ); ?></span></div>
 			<p><?php echo esc_html( sprintf( /* translators: 1: rate 2: source */ __( 'درصد پورسانت فعلی شما: %1$s (%2$s)', 'koushaplus' ), KP_Jalali::fa( $ri[0] ) . '٪', KP_Marketer::rate_source_label( $ri[1] ) ) ); ?></p>
 			<?php if ( $next ) : ?>

@@ -557,3 +557,64 @@ tr.kp-gift-row .product-name{font-size:.93em;padding-inline-start:28px!important
 .kp-inv-front .kp-btn{grid-column:1/-1;width:auto}
 .kp-spm-inv summary{cursor:pointer;margin:6px 0}
 .kp-inline-form{display:inline;margin:0 6px 0 0}
+
+/* v1.27.1 — پنل بازاریاب: رفع سرریز افقی و طراحی تازهٔ موبایل */
+.kp-mkt{grid-template-columns:minmax(0,1fr)}
+.kp-mkt>*{min-width:0}
+.kp-mkt [id]{scroll-margin-top:90px}
+.kp-mkt-hero{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.kp-mkt-hero__main,.kp-mkt-share{position:relative;z-index:1;min-width:0}
+.kp-mkt-hero__code{overflow-wrap:anywhere}
+.kp-mkt-hero__rate a{color:#fff!important;text-decoration:underline}
+.kp-mkt-nav{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
+.kp-mkt-nav::-webkit-scrollbar{display:none}
+.kp-mkt-nav[hidden]{display:none}
+.kp-mkt-nav__item{flex:none;scroll-snap-align:start;padding:7px 14px;border-radius:999px;border:1px solid #c7dbf3;background:#f5f9fe;color:#1e4f8a!important;font-size:13px;font-weight:600;line-height:1.5;text-decoration:none!important;white-space:nowrap;transition:background .15s,color .15s}
+.kp-mkt-nav__item:hover,.kp-mkt-nav__item:focus-visible{background:#1e4f8a;color:#fff!important;border-color:#1e4f8a}
+.kp-mkt .kp-stat__value{overflow-wrap:break-word}
+.kp-mkt .kp-stat__value .woocommerce-Price-currencySymbol,.kp-table--cards .woocommerce-Price-currencySymbol{font-size:.75em;font-weight:600}
+.kp-mkt .kp-card__head h3{min-width:0}
+.kp-bars__label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kp-mission__head{flex-wrap:wrap}
+.kp-mission__head .kp-chip{margin:0}
+.kp-mkt .kp-form input:not([type=hidden]):not([type=checkbox]):not([type=radio]),.kp-mkt .kp-form select,.kp-mkt .kp-form textarea,.kp-inv-front input:not([type=hidden]){width:100%;max-width:100%;box-sizing:border-box;margin-top:4px}
+@media (max-width:640px){
+	.kp-acc.kp-mkt{gap:14px}
+	.kp-mkt .kp-card{padding:14px 12px}
+	.kp-mkt-hero{padding:18px 16px;gap:14px;border-radius:14px}
+	.kp-mkt-hero__main{align-items:center;text-align:center}
+	.kp-mkt-hero__code{font-size:30px;letter-spacing:2px}
+	.kp-mkt-share__row input{font-size:12px!important}
+	.kp-mkt-share__row .kp-btn-ghost{flex:none;padding:9px 12px;white-space:nowrap}
+	.kp-mkt-share__btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+	.kp-mkt-share__btns .kp-btn-ghost{justify-content:center;padding:9px 4px;font-size:13px;white-space:nowrap}
+	.kp-mkt-share__btns .kp-mkt-native{grid-column:1/-1}
+	.kp-mkt .kp-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+	.kp-mkt .kp-stats .kp-stat--green{grid-column:1/-1;order:-1}
+	.kp-mkt .kp-stat{padding:11px 12px}
+	.kp-mkt .kp-stat__value{font-size:14.5px;line-height:1.5}
+	.kp-mkt .kp-stat--green .kp-stat__value{font-size:19px}
+	.kp-mkt .kp-stat__label{font-size:12px}
+	.kp-mkt .kp-stat small{font-size:11px;line-height:1.5}
+	.kp-bars{height:130px;gap:4px}
+	.kp-bars__label{font-size:10.5px}
+	.kp-crm-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+	.kp-crm-chips::-webkit-scrollbar{display:none}
+	.kp-crm-chips .kp-chip{flex:none;white-space:nowrap}
+	.kp-spm-rank .kp-card__head .kp-crm-chips{width:100%}
+	.kp-mkt .kp-table-wrap{margin:0}
+	.kp-table--cards,.kp-table--cards tbody{display:block;width:100%}
+	.kp-table--cards thead{display:none}
+	.kp-table--cards tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding:12px;margin:0 0 10px;border:1px solid var(--kp-line);border-radius:12px;background:#fff}
+	.kp-table--cards tr:last-child{margin-bottom:0}
+	.kp-table--cards td{display:block;padding:0;border:0;min-width:0;overflow-wrap:break-word;text-align:right}
+	.kp-table--cards td[data-label]::before{content:attr(data-label);display:block;font-size:11.5px;color:var(--kp-muted);font-weight:500;margin-bottom:1px}
+	.kp-table--cards .kp-td-main,.kp-table--cards .kp-td-wide,.kp-table--cards .kp-td-action{grid-column:1/-1}
+	.kp-table--cards .kp-td-main{padding-bottom:8px;border-bottom:1px dashed var(--kp-line)}
+	.kp-table--cards .kp-td-action .kp-btn-ghost{width:100%;justify-content:center}
+	.kp-table--cards tr.is-void{opacity:.6}
+	.kp-table--cards tr.is-void td{opacity:1}
+	.kp-crm-add>summary{display:flex;justify-content:center}
+	.kp-mkt .kp-form .kp-btn-primary,.kp-mkt .kp-form .kp-btn-ghost,.kp-inv-front .kp-btn{width:100%;justify-content:center}
+	.kp-mkt>.kp-muted{font-size:12px;line-height:1.9}
+}

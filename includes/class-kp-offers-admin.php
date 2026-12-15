@@ -47,11 +47,11 @@ class KP_Offers_Admin {
 		) );
 		woocommerce_wp_text_input( array(
 			'id'          => KP_Qty_Step::META,
-			'label'       => 'مضرب همکار',
-			'placeholder' => 'خالی = خودکار',
+			'label'       => 'مضرب افزودن به سبد',
+			'placeholder' => 'خالی = یکی‌یکی',
 			'type'        => 'number',
 			'desc_tip'    => true,
-			'description' => 'همکار این کالا را در بسته‌های چندتایی می‌خرد و هر کلیک + یا − به این اندازه تغییر می‌کند (مثلاً ۶). ۱ = بدون مضرب. خالی = طبق تنظیم «مضرب همکار» در برگهٔ هدیه‌ها.',
+			'description' => 'هر کلیک «افزودن به سبد» یا + و − چند عدد از این کالا باشد (مثلاً ۶). خالی یا ۱ = یکی‌یکی. به هدیه وابسته نیست. اینکه برای همکاران باشد یا همه، در برگهٔ هدیه‌های کالایی همکاران تعیین می‌شود.',
 			'custom_attributes' => array( 'min' => '0', 'max' => '1000', 'step' => '1', 'dir' => 'ltr' ),
 		) );
 		echo '</div>';
@@ -104,7 +104,7 @@ class KP_Offers_Admin {
 		woocommerce_wp_text_input( array(
 			'id'            => 'kp_qty_step[' . $loop . ']',
 			'name'          => 'kp_qty_step[' . $loop . ']',
-			'label'         => 'مضرب همکار',
+			'label'         => 'مضرب افزودن به سبد',
 			'value'         => get_post_meta( $variation->ID, KP_Qty_Step::META, true ),
 			'placeholder'   => 'خالی = همان مضرب محصول',
 			'type'          => 'number',
@@ -156,6 +156,22 @@ class KP_Offers_Admin {
 			</label>
 			<br class="clear">
 		</div>
+		<div class="inline-edit-group kp-bulk-edit">
+			<label class="alignleft">
+				<span class="title">مضرب افزودن به سبد</span>
+				<span class="input-text-wrap">
+					<select class="kp-bulk-mode" name="kp_bulk_step_mode">
+						<option value="">— بدون تغییر —</option>
+						<option value="set">تغییر به:</option>
+						<option value="clear">یکی‌یکی (پاک کردن)</option>
+					</select>
+				</span>
+			</label>
+			<label class="alignleft kp-bulk-input" style="display:none">
+				<input type="number" name="kp_bulk_step" class="text" value="" min="1" max="1000" step="1" dir="ltr" placeholder="6">
+			</label>
+			<br class="clear">
+		</div>
 		<?php
 	}
 
@@ -174,6 +190,12 @@ class KP_Offers_Admin {
 			delete_post_meta( $product->get_id(), KP_Offers::FAMILY );
 		} elseif ( 'set' === $fmode && isset( $_REQUEST['kp_bulk_family'] ) ) { // phpcs:ignore
 			self::store_family( $product->get_id(), wp_unslash( $_REQUEST['kp_bulk_family'] ) ); // phpcs:ignore
+		}
+		$smode = isset( $_REQUEST['kp_bulk_step_mode'] ) ? sanitize_key( wp_unslash( $_REQUEST['kp_bulk_step_mode'] ) ) : ''; // phpcs:ignore
+		if ( 'clear' === $smode ) {
+			delete_post_meta( $product->get_id(), KP_Qty_Step::META );
+		} elseif ( 'set' === $smode && isset( $_REQUEST['kp_bulk_step'] ) ) { // phpcs:ignore
+			self::store_step( $product->get_id(), wp_unslash( $_REQUEST['kp_bulk_step'] ) ); // phpcs:ignore
 		}
 	}
 
@@ -196,140 +218,168 @@ class KP_Offers_Admin {
 	}
 
 	private static function blank_rule() {
-		return array( 'title' => '', 'active' => 1, 'tax' => taxonomy_exists( 'product_brand' ) ? 'product_brand' : 'product_cat', 'terms' => array(), 'tiers' => array(), 'repeat' => 1, 'count' => 'each', 'pool' => 'cart', 'value' => 'avg', 'aud' => 'colleague', 'start' => '', 'end' => '' );
+		return array( 'title' => '', 'active' => 1, 'tax' => taxonomy_exists( 'product_brand' ) ? 'product_brand' : 'product_cat', 'terms' => array(), 'tiers' => array(), 'repeat' => 1, 'count' => 'najur', 'aud' => 'colleague', 'start' => '', 'end' => '' );
+	}
+
+	/** جور / ناجور explained once, with the example the admin knows. $group: also «هم‌نوع» for group offers. */
+	private static function count_help( $group ) {
+		return array(
+			'jur'   => 'هر رنگ یا تنوع جداگانه باید به پله برسد و هدیه از همان رنگ است. با 12:1، هفت عدد رنگ ۰۱ و پنج عدد رنگ ۰۲ هدیه ندارد؛ دوازده عدد رنگ ۰۱ = ۱ عدد رنگ ۰۱.',
+			'najur' => 'کالاهای هم‌نوع با هم شمرده می‌شوند و هدیه از ارزان‌ترینِ آن‌هاست. با 12:1، هفت عدد رنگ ۰۱ و پنج عدد رنگ ۰۲ = ۱ هدیه.'
+				. ( $group ? ' هم‌نوع یعنی تنوع‌های یک محصول، کالاهای هم‌نام یک برند و یک دسته، یا کالاهایی با «خانوادهٔ هدیه»ی یکسان؛ پنکیک و کرم پودر هر کدام جدا شمرده می‌شوند.' : '' ),
+		);
+	}
+
+	/** Radio list: $opts value => array( title, help ). */
+	private static function radios( $name, array $opts, $current ) {
+		foreach ( $opts as $v => $o ) {
+			printf(
+				'<label class="kp-of-radio"><input type="radio" name="%1$s" value="%2$s"%3$s> <b>%4$s</b><span class="description">%5$s</span></label>',
+				esc_attr( $name ),
+				esc_attr( $v ),
+				checked( (string) $current, (string) $v, false ),
+				esc_html( $o[0] ),
+				esc_html( $o[1] )
+			);
+		}
+	}
+
+	private static function audience_select( $name, $current ) {
+		printf(
+			'<select name="%1$s"><option value="colleague"%2$s>فقط همکاران</option><option value="all"%3$s>همهٔ خریداران</option></select>',
+			esc_attr( $name ),
+			selected( $current, 'colleague', false ),
+			selected( $current, 'all', false )
+		);
 	}
 
 	public static function render() {
 		if ( ! current_user_can( 'manage_woocommerce' ) ) {
 			return;
 		}
-		$cfg   = KP_Offers::config();
-		$edit  = isset( $_GET['edit'] ) ? sanitize_key( $_GET['edit'] ) : ''; // phpcs:ignore
-		$base  = admin_url( 'admin.php?page=kp-offers' );
-		$taxes = self::taxonomies();
+		$cfg  = KP_Offers::config();
+		$edit = isset( $_GET['edit'] ) ? sanitize_key( $_GET['edit'] ) : ''; // phpcs:ignore
+		$base = admin_url( 'admin.php?page=kp-offers' );
 		?>
-		<div class="wrap" dir="rtl">
+		<div class="wrap kp-of" dir="rtl">
+			<style>
+				.kp-of .kp-of-radio{display:block;margin:0 0 10px}
+				.kp-of .kp-of-radio .description{display:block;margin:2px 26px 0 0}
+				.kp-of h2{margin-top:28px}
+				.kp-of .kp-of-intro{max-width:900px}
+			</style>
 			<h1 class="wp-heading-inline">هدیه‌های کالایی همکاران</h1>
 			<?php if ( '' === $edit ) : ?><a class="page-title-action" href="<?php echo esc_url( add_query_arg( 'edit', 'new', $base ) ); ?>">افزودن هدیهٔ گروهی</a><?php endif; ?>
+			<hr class="wp-header-end">
 			<?php if ( isset( $_GET['kp_done'] ) ) : // phpcs:ignore ?><div class="notice notice-success is-dismissible"><p>ذخیره شد.</p></div><?php endif; ?>
 			<?php if ( isset( $_GET['kp_err'] ) ) : // phpcs:ignore ?><div class="notice notice-error"><p>پله‌های هدیه و دست‌کم یک برند/دسته را مشخص کنید.</p></div><?php endif; ?>
-
-			<?php if ( '' !== $edit ) :
-				$r = 'new' === $edit || ! isset( $cfg['rules'][ $edit ] ) ? self::blank_rule() : wp_parse_args( $cfg['rules'][ $edit ], self::blank_rule() );
-				?>
-				<h2><?php echo 'new' === $edit ? 'هدیهٔ گروهی تازه' : 'ویرایش هدیه'; ?></h2>
-				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-					<input type="hidden" name="action" value="kp_offer_save">
-					<input type="hidden" name="id" value="<?php echo esc_attr( $edit ); ?>">
-					<?php wp_nonce_field( 'kp_offer_save' ); ?>
-					<table class="form-table">
-						<tr><th>عنوان</th><td><input type="text" name="title" value="<?php echo esc_attr( $r['title'] ); ?>" class="regular-text" placeholder="مثلاً: جشنوارهٔ برند X"><p class="description">خالی = نام برند/دسته نمایش داده می‌شود.</p></td></tr>
-						<tr><th>فعال</th><td><label><input type="checkbox" name="active" value="1" <?php checked( $r['active'] ); ?>> این هدیه فعال باشد</label></td></tr>
-						<tr><th>شامل کالاهای</th><td>
-							<select name="terms[]" multiple size="12" style="min-width:340px">
-								<?php foreach ( $taxes as $tax => $tlabel ) :
-									$terms = get_terms( array( 'taxonomy' => $tax, 'hide_empty' => false, 'number' => 400 ) );
-									if ( is_wp_error( $terms ) || ! $terms ) {
-										continue;
-									}
-									?>
-									<optgroup label="<?php echo esc_attr( $tlabel ); ?>">
-										<?php foreach ( $terms as $t ) : ?>
-											<option value="<?php echo esc_attr( $tax . '|' . $t->term_id ); ?>" <?php selected( $tax === $r['tax'] && in_array( (int) $t->term_id, array_map( 'intval', $r['terms'] ), true ) ); ?>><?php echo esc_html( $t->name ); ?></option>
-										<?php endforeach; ?>
-									</optgroup>
-								<?php endforeach; ?>
-							</select>
-							<p class="description">یک یا چند برند/دسته/ویژگی را با Ctrl برگزینید (همه از یک گروه، مثلاً همه از «برند»). تعداد همهٔ کالاهای این گروه در سبد با هم جمع می‌شود.</p>
-						</td></tr>
-						<tr><th>پله‌های هدیه</th><td><input type="text" name="tiers" value="<?php echo esc_attr( KP_Offers::format_tiers( $r['tiers'] ) ); ?>" dir="ltr" placeholder="12:1, 24:3" required><p class="description">تعداد خرید:تعداد هدیه. مثلاً <code>12:1</code> یعنی با خرید ۱۲ عدد (با قیمت‌های گوناگون) ۱ عدد رایگان.</p></td></tr>
-						<tr><th>شمارش</th><td><select name="count">
-							<option value="each" <?php selected( $r['count'], 'each' ); ?>>هر کالا جداگانه (۴ عدد از هر کالا ← ۱ هدیه، ۸ عدد از یک کالا ← ۳ هدیه)</option>
-							<option value="group" <?php selected( $r['count'], 'group' ); ?>>جمع همهٔ کالاهای گروه (مثلاً ۱۲ عدد از کالاهای گوناگون ← هدیه)</option>
-						</select><p class="description">در هر دو حالت، مشتری در سبد می‌تواند شمار هدیه‌ها را میان کالاهای گروه بچیند (سقف ارزش = شمار هدیه × میانگین).</p></td></tr>
-						<tr><th>تکرار</th><td><label><input type="checkbox" name="repeat" value="1" <?php checked( $r['repeat'] ); ?>> پلهٔ آخر تکرار شود (مثلاً ۲۴ عدد با پلهٔ 12:1 = ۲ هدیه)</label></td></tr>
-						<tr><th>کالای هدیه از میان</th><td><select name="pool">
-							<option value="cart" <?php selected( $r['pool'], 'cart' ); ?>>کالاهای همین گروه که در سبد است</option>
-							<option value="group" <?php selected( $r['pool'], 'group' ); ?>>همهٔ کالاهای ساده و موجودِ این گروه</option>
-						</select></td></tr>
-						<tr><th>ارزش کالای هدیه</th><td><select name="value">
-							<option value="avg" <?php selected( $r['value'], 'avg' ); ?>>میانگین رو به پایین: گران‌ترین کالایی که از میانگین وزنی قیمت سبد بیشتر نباشد</option>
-							<option value="cheapest" <?php selected( $r['value'], 'cheapest' ); ?>>ارزان‌ترین کالا</option>
-						</select><p class="description">مشتری می‌تواند در سبد، کالای دیگری تا همین سقف قیمت برگزیند.</p></td></tr>
-						<tr><th>برای</th><td><select name="aud">
-							<option value="colleague" <?php selected( $r['aud'], 'colleague' ); ?>>فقط همکاران</option>
-							<option value="all" <?php selected( $r['aud'], 'all' ); ?>>همهٔ خریداران</option>
-						</select></td></tr>
-						<tr><th>بازهٔ زمانی (شمسی)</th><td>از <input type="text" name="start" value="<?php echo esc_attr( $r['start'] ? KP_Jalali::short( $r['start'] ) : '' ); ?>" dir="ltr" placeholder="1405/09/01" size="11"> تا <input type="text" name="end" value="<?php echo esc_attr( $r['end'] ? KP_Jalali::short( $r['end'] ) : '' ); ?>" dir="ltr" placeholder="1405/09/30" size="11"><p class="description">خالی = بی‌پایان.</p></td></tr>
-					</table>
-					<?php submit_button( 'ذخیرهٔ هدیه' ); ?>
-					<a href="<?php echo esc_url( $base ); ?>">بازگشت</a>
-				</form>
-			<?php else : ?>
-				<h2>هدیه‌های کالایی گروهی (برند / دسته)</h2>
-				<table class="widefat striped">
-					<thead><tr><th>هدیه</th><th>پله‌ها</th><th>کالای هدیه</th><th>برای</th><th>بازه</th><th>وضعیت</th><th></th></tr></thead>
-					<tbody>
-					<?php if ( ! $cfg['rules'] ) : ?><tr><td colspan="7">هنوز هدیهٔ گروهی نساخته‌اید.</td></tr><?php endif; ?>
-					<?php foreach ( $cfg['rules'] as $id => $r ) : $r = wp_parse_args( $r, self::blank_rule() ); ?>
-						<tr>
-							<td><strong><a href="<?php echo esc_url( add_query_arg( 'edit', $id, $base ) ); ?>"><?php echo esc_html( KP_Offers::rule_label( $r ) ); ?></a></strong><br><small><?php echo esc_html( isset( $taxes[ $r['tax'] ] ) ? $taxes[ $r['tax'] ] : $r['tax'] ); ?></small></td>
-							<td><?php echo esc_html( KP_Offers::tiers_text( $r['tiers'] ) ); ?><?php echo $r['repeat'] ? ' <small>(تکرار)</small>' : ''; ?><br><small><?php echo 'group' === $r['count'] ? 'جمع گروه' : 'هر کالا جداگانه'; ?></small></td>
-							<td><?php echo 'avg' === $r['value'] ? 'میانگین رو به پایین' : 'ارزان‌ترین'; ?> — <?php echo 'cart' === $r['pool'] ? 'از سبد' : 'از کل گروه'; ?></td>
-							<td><?php echo 'all' === $r['aud'] ? 'همه' : 'همکاران'; ?></td>
-							<td><?php echo esc_html( ( $r['start'] ? KP_Jalali::short( $r['start'] ) : '…' ) . ' تا ' . ( $r['end'] ? KP_Jalali::short( $r['end'] ) : '…' ) ); ?></td>
-							<td><?php echo $r['active'] ? '<span style="color:#00631d">فعال</span>' : '<span style="color:#8a8a8a">خاموش</span>'; ?></td>
-							<td><a href="<?php echo esc_url( add_query_arg( 'edit', $id, $base ) ); ?>">ویرایش</a> |
-								<a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=kp_offer_delete&id=' . $id ), 'kp_offer_delete_' . $id ) ); ?>" onclick="return confirm('این هدیه حذف شود؟');" style="color:#b32d2e">حذف</a></td>
-						</tr>
-					<?php endforeach; ?>
-					</tbody>
-				</table>
-
-				<h2 style="margin-top:28px">هدیهٔ تک‌کالا</h2>
-				<p>در ویرایش هر محصول (زبانهٔ «عمومی»)، تنوع‌ها یا ویرایش دسته‌جمعی، فیلد «هدیهٔ کالایی همکار» را مانند <code>4:1, 8:3</code> پر کنید. کالایی که هدیهٔ تک‌کالا گرفته، در هدیهٔ گروهی دوباره شمرده نمی‌شود.</p>
-				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-					<input type="hidden" name="action" value="kp_offer_general">
-					<?php wp_nonce_field( 'kp_offer_general' ); ?>
-					<table class="form-table">
-						<tr><th>تکرار پلهٔ آخر</th><td><label><input type="checkbox" name="repeat_product" value="1" <?php checked( $cfg['repeat_product'] ); ?>> با 4:1, 8:3 خرید ۱۶ عدد = ۶ هدیه (۸+۸)؛ بدون تکرار = ۳</label></td></tr>
-						<tr><th>هدیهٔ تک‌کالا برای</th><td><select name="product_aud">
-							<option value="colleague" <?php selected( $cfg['product_aud'], 'colleague' ); ?>>فقط همکاران</option>
-							<option value="all" <?php selected( $cfg['product_aud'], 'all' ); ?>>همهٔ خریداران</option>
-						</select></td></tr>
-						<tr><th>چیدن هدیه‌ها به دست مشتری</th><td><label><input type="checkbox" name="gift_choose" value="1" <?php checked( $cfg['gift_choose'] ); ?>> مشتری بتواند شمار هدیه‌هایش را میان کالاهای هم‌گروه بچیند</label>
-							<p class="description">هر کالا هدیهٔ خودش را می‌گیرد (۴ عدد ← ۱، ۸ عدد ← ۳) و پیش‌فرض، هدیه از همان کالاست. مثلاً کرم ۴ عدد + سرم ۸ عدد = ۴ هدیه؛
-							مشتری می‌تواند این ۴ هدیه را از هر کالای هم‌گروه که قیمتش از میانگین وزنی کالاهای هدیه‌دار سبد بیشتر نباشد («میانگین رو به پایین») بردارد.</p>
-							<p>گروه:
-							<select name="gift_tax">
-								<option value="" <?php selected( $cfg['gift_tax'], '' ); ?>>همهٔ کالاهای هدیه‌دار با هم</option>
-								<?php foreach ( self::taxonomies() as $tax => $tl ) : ?>
-									<option value="<?php echo esc_attr( $tax ); ?>" <?php selected( $cfg['gift_tax'], $tax ); ?>><?php echo esc_html( $tl ); ?></option>
-								<?php endforeach; ?>
-							</select>
-							— انتخاب از میان:
-							<select name="gift_pool">
-								<option value="cart" <?php selected( $cfg['gift_pool'], 'cart' ); ?>>کالاهای هم‌گروهِ داخل سبد</option>
-								<option value="group" <?php selected( $cfg['gift_pool'], 'group' ); ?>>همهٔ کالاهای ساده و موجودِ آن گروه</option>
-							</select></p>
-							<p>کالای هدیه فقط از کالاهای همانند:
-							<select name="gift_similar">
-								<option value="name" <?php selected( $cfg['gift_similar'], 'name' ); ?>>هم‌نام و هم‌نوع (گلاما پلاس ← گلاما پلاس، رژلب ← رژلب) — پیشنهادی</option>
-								<option value="cat" <?php selected( $cfg['gift_similar'], 'cat' ); ?>>هم‌دسته (دقیق‌ترین دستهٔ محصول)</option>
-								<option value="any" <?php selected( $cfg['gift_similar'], 'any' ); ?>>هر کالای گروه</option>
-							</select></p>
-							<p class="description">«خانوادهٔ هدیه» در ویرایش محصول (یا ویرایش دسته‌جمعی)، اگر پر شود، بر این تنظیم مقدم است.</p></td></tr>
-						<tr><th>مضرب همکار</th><td><select name="step_mode">
-							<option value="tier" <?php selected( $cfg['step_mode'], 'tier' ); ?>>برابر نخستین پلهٔ هدیه (6:1 ← هر کلیک ۶ عدد) — پیشنهادی</option>
-							<option value="off" <?php selected( $cfg['step_mode'], 'off' ); ?>>خاموش (فقط کالاهایی که «مضرب همکار» دارند)</option>
-						</select>
-							<p class="description">برای کاهش کلیک همکار: دکمه‌های + و − در برگهٔ محصول و سبد به اندازهٔ مضرب جابه‌جا می‌شوند و تعداد افزوده‌شده به مضرب گرد می‌شود. فیلد «مضرب همکار» در ویرایش هر محصول بر این تنظیم مقدم است (۱ = بدون مضرب). برای مشتری عادی اعمال نمی‌شود.</p></td></tr>
-						<tr><th>پیام افزودن هدیه</th><td><label><input type="checkbox" name="notify" value="1" <?php checked( $cfg['notify'] ); ?>> هنگام افزوده شدن هدیه به سبد، پیام «🎁 هدیه افزوده شد» نشان داده شود</label></td></tr>
-					</table>
-					<?php submit_button( 'ذخیرهٔ تنظیمات هدیه', 'secondary' ); ?>
-				</form>
-			<?php endif; ?>
+			<?php
+			if ( '' !== $edit ) {
+				self::rule_form( $edit, $cfg, $base );
+			} else {
+				echo '<p class="kp-of-intro">هدیه با پله‌هایی مانند <code>12:1, 24:3</code> تعریف می‌شود (تعداد خرید:تعداد هدیه) و به‌صورت <b>جور</b> یا <b>ناجور</b> شمرده می‌شود. هدیهٔ تک‌کالا روی خود محصول نوشته می‌شود؛ هدیهٔ گروهی برای یک یا چند برند یا دسته است. کالایی که هدیهٔ تک‌کالا دارد، در هدیهٔ گروهی دوباره شمرده نمی‌شود.</p>';
+				self::rules_table( $cfg, $base );
+				self::settings_form( $cfg );
+			}
+			?>
 		</div>
+		<?php
+	}
+
+	private static function rule_form( $edit, array $cfg, $base ) {
+		$r = 'new' === $edit || ! isset( $cfg['rules'][ $edit ] ) ? self::blank_rule() : wp_parse_args( $cfg['rules'][ $edit ], self::blank_rule() );
+		$h = self::count_help( true );
+		?>
+		<h2><?php echo 'new' === $edit ? 'هدیهٔ گروهی تازه' : 'ویرایش هدیهٔ گروهی'; ?></h2>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<input type="hidden" name="action" value="kp_offer_save">
+			<input type="hidden" name="id" value="<?php echo esc_attr( $edit ); ?>">
+			<?php wp_nonce_field( 'kp_offer_save' ); ?>
+			<table class="form-table">
+				<tr><th>کالاها</th><td>
+					<select name="terms[]" multiple size="12" style="min-width:340px">
+						<?php foreach ( self::taxonomies() as $tax => $tlabel ) :
+							$terms = get_terms( array( 'taxonomy' => $tax, 'hide_empty' => false, 'number' => 400 ) );
+							if ( is_wp_error( $terms ) || ! $terms ) {
+								continue;
+							}
+							?>
+							<optgroup label="<?php echo esc_attr( $tlabel ); ?>">
+								<?php foreach ( $terms as $t ) : ?>
+									<option value="<?php echo esc_attr( $tax . '|' . $t->term_id ); ?>" <?php selected( $tax === $r['tax'] && in_array( (int) $t->term_id, array_map( 'intval', $r['terms'] ), true ) ); ?>><?php echo esc_html( $t->name ); ?></option>
+								<?php endforeach; ?>
+							</optgroup>
+						<?php endforeach; ?>
+					</select>
+					<p class="description">یک یا چند برند یا دسته را با Ctrl برگزینید، همه از یک گروه (مثلاً همه از «برند»).</p>
+				</td></tr>
+				<tr><th>پله‌ها</th><td><input type="text" name="tiers" value="<?php echo esc_attr( KP_Offers::format_tiers( $r['tiers'] ) ); ?>" dir="ltr" placeholder="12:1, 24:3" required>
+					<label style="margin-inline-start:12px"><input type="checkbox" name="repeat" value="1" <?php checked( $r['repeat'] ); ?>> پلهٔ آخر تکرار شود (۲۴ عدد با 12:1 = ۲ هدیه)</label></td></tr>
+				<tr><th>شمارش</th><td><?php self::radios( 'count', array( 'jur' => array( 'جور', $h['jur'] ), 'najur' => array( 'ناجور', $h['najur'] ) ), KP_Offers::count_mode( $r['count'] ) ); ?></td></tr>
+				<tr><th>برای</th><td><?php self::audience_select( 'aud', $r['aud'] ); ?></td></tr>
+				<tr><th>بازهٔ زمانی (شمسی)</th><td>از <input type="text" name="start" value="<?php echo esc_attr( $r['start'] ? KP_Jalali::short( $r['start'] ) : '' ); ?>" dir="ltr" placeholder="1405/09/01" size="11"> تا <input type="text" name="end" value="<?php echo esc_attr( $r['end'] ? KP_Jalali::short( $r['end'] ) : '' ); ?>" dir="ltr" placeholder="1405/09/30" size="11"> <span class="description">خالی = بی‌پایان</span></td></tr>
+				<tr><th>عنوان</th><td><input type="text" name="title" value="<?php echo esc_attr( $r['title'] ); ?>" class="regular-text" placeholder="خالی = نام برند/دسته"></td></tr>
+				<tr><th>وضعیت</th><td><label><input type="checkbox" name="active" value="1" <?php checked( $r['active'] ); ?>> فعال</label></td></tr>
+			</table>
+			<?php submit_button( 'ذخیرهٔ هدیه', 'primary', 'submit', false ); ?>
+			<a class="button" href="<?php echo esc_url( $base ); ?>">بازگشت</a>
+		</form>
+		<?php
+	}
+
+	private static function rules_table( array $cfg, $base ) {
+		$taxes = self::taxonomies();
+		?>
+		<h2>هدیه‌های گروهی (برند / دسته)</h2>
+		<table class="widefat striped">
+			<thead><tr><th>هدیه</th><th>پله‌ها</th><th>شمارش</th><th>برای</th><th>بازه</th><th>وضعیت</th><th></th></tr></thead>
+			<tbody>
+			<?php if ( ! $cfg['rules'] ) : ?><tr><td colspan="7">هنوز هدیهٔ گروهی نساخته‌اید.</td></tr><?php endif; ?>
+			<?php foreach ( $cfg['rules'] as $id => $r ) : $r = wp_parse_args( $r, self::blank_rule() ); ?>
+				<tr>
+					<td><strong><a href="<?php echo esc_url( add_query_arg( 'edit', $id, $base ) ); ?>"><?php echo esc_html( KP_Offers::rule_label( $r ) ); ?></a></strong><br><small><?php echo esc_html( isset( $taxes[ $r['tax'] ] ) ? $taxes[ $r['tax'] ] : $r['tax'] ); ?></small></td>
+					<td><?php echo esc_html( KP_Offers::tiers_text( $r['tiers'] ) ); ?><?php echo $r['repeat'] ? ' <small>(تکرار)</small>' : ''; ?></td>
+					<td><?php echo esc_html( KP_Offers::count_options()[ KP_Offers::count_mode( $r['count'] ) ] ); ?></td>
+					<td><?php echo 'all' === $r['aud'] ? 'همه' : 'همکاران'; ?></td>
+					<td><?php echo esc_html( ( $r['start'] ? KP_Jalali::short( $r['start'] ) : '…' ) . ' تا ' . ( $r['end'] ? KP_Jalali::short( $r['end'] ) : '…' ) ); ?></td>
+					<td><?php echo $r['active'] ? '<span style="color:#00631d">فعال</span>' : '<span style="color:#8a8a8a">خاموش</span>'; ?></td>
+					<td><a href="<?php echo esc_url( add_query_arg( 'edit', $id, $base ) ); ?>">ویرایش</a> |
+						<a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=kp_offer_delete&id=' . $id ), 'kp_offer_delete_' . $id ) ); ?>" onclick="return confirm('این هدیه حذف شود؟');" style="color:#b32d2e">حذف</a></td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+		<?php
+	}
+
+	private static function settings_form( array $cfg ) {
+		$h = self::count_help( false );
+		?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<input type="hidden" name="action" value="kp_offer_general">
+			<?php wp_nonce_field( 'kp_offer_general' ); ?>
+
+			<h2>هدیهٔ تک‌کالا</h2>
+			<p>پله‌ها را در ویرایش هر محصول (زبانهٔ «عمومی»)، تنوع‌ها یا ویرایش دسته‌جمعی در فیلد «هدیهٔ کالایی همکار» بنویسید، مانند <code>4:1, 8:3</code>.</p>
+			<table class="form-table">
+				<tr><th>شمارش</th><td><?php self::radios( 'product_count', array( 'najur' => array( 'ناجور', $h['najur'] ), 'jur' => array( 'جور', $h['jur'] ) ), $cfg['product_count'] ); ?></td></tr>
+				<tr><th>برای</th><td><?php self::audience_select( 'product_aud', $cfg['product_aud'] ); ?></td></tr>
+				<tr><th>تکرار پلهٔ آخر</th><td><label><input type="checkbox" name="repeat_product" value="1" <?php checked( $cfg['repeat_product'] ); ?>> با 4:1, 8:3 خرید ۱۶ عدد = ۶ هدیه (۸+۸)؛ بدون تکرار = ۳</label></td></tr>
+			</table>
+
+			<h2>هدیه در سبد خرید</h2>
+			<table class="form-table">
+				<tr><th>عوض کردن هدیه</th><td><label><input type="checkbox" name="gift_choose" value="1" <?php checked( $cfg['gift_choose'] ); ?>> در ناجور، مشتری بتواند رنگ هدیه را از میان کالاهای هم‌نوعِ هم‌قیمت که برداشته عوض کند</label></td></tr>
+				<tr><th>پیام افزودن هدیه</th><td><label><input type="checkbox" name="notify" value="1" <?php checked( $cfg['notify'] ); ?>> هنگام افزوده شدن هدیه، پیام «🎁 هدیه افزوده شد» نشان داده شود</label></td></tr>
+			</table>
+
+			<h2>مضرب افزودن به سبد</h2>
+			<table class="form-table">
+				<tr><th>برای</th><td><?php self::audience_select( 'step_aud', $cfg['step_aud'] ); ?>
+					<p class="description">شمار هر کلیک را برای هر کالا در فیلد «مضرب افزودن به سبد» (ویرایش محصول، تنوع‌ها یا ویرایش دسته‌جمعی) بنویسید؛ مثلاً ۶ یعنی هر کلیک «افزودن به سبد» یا + و − شش عدد. خالی یا ۱ = یکی‌یکی. به هدیه وابسته نیست.</p></td></tr>
+			</table>
+			<?php submit_button( 'ذخیرهٔ تنظیمات' ); ?>
+		</form>
 		<?php
 	}
 
@@ -370,9 +420,7 @@ class KP_Offers_Admin {
 			'terms'  => array_values( array_unique( $terms ) ),
 			'tiers'  => $tiers,
 			'repeat' => empty( $in['repeat'] ) ? 0 : 1,
-			'count'  => isset( $in['count'] ) && 'group' === $in['count'] ? 'group' : 'each',
-			'pool'   => isset( $in['pool'] ) && 'group' === $in['pool'] ? 'group' : 'cart',
-			'value'  => isset( $in['value'] ) && 'cheapest' === $in['value'] ? 'cheapest' : 'avg',
+			'count'  => KP_Offers::count_mode( isset( $in['count'] ) ? (string) $in['count'] : '' ),
 			'aud'    => isset( $in['aud'] ) && 'all' === $in['aud'] ? 'all' : 'colleague',
 			'start'  => KP_Jalali::parse( isset( $in['start'] ) ? $in['start'] : '' ),
 			'end'    => KP_Jalali::parse( isset( $in['end'] ) ? $in['end'] : '' ),
@@ -408,12 +456,9 @@ class KP_Offers_Admin {
 		$cfg['repeat_product'] = empty( $_POST['repeat_product'] ) ? 0 : 1; // phpcs:ignore
 		$cfg['notify']         = empty( $_POST['notify'] ) ? 0 : 1; // phpcs:ignore
 		$cfg['gift_choose']    = empty( $_POST['gift_choose'] ) ? 0 : 1; // phpcs:ignore
-		$tax                   = isset( $_POST['gift_tax'] ) ? sanitize_key( wp_unslash( $_POST['gift_tax'] ) ) : ''; // phpcs:ignore
-		$cfg['gift_tax']       = ( '' === $tax || taxonomy_exists( $tax ) ) ? $tax : '';
-		$cfg['gift_pool']      = isset( $_POST['gift_pool'] ) && 'group' === $_POST['gift_pool'] ? 'group' : 'cart'; // phpcs:ignore
-		$cfg['gift_similar']   = isset( $_POST['gift_similar'] ) && in_array( $_POST['gift_similar'], array( 'name', 'cat', 'any' ), true ) ? sanitize_key( $_POST['gift_similar'] ) : 'name'; // phpcs:ignore
-		$cfg['step_mode']      = isset( $_POST['step_mode'] ) && 'off' === $_POST['step_mode'] ? 'off' : 'tier'; // phpcs:ignore
-		unset( $cfg['mix'], $cfg['mix_tax'] );
+		$cfg['step_aud']       = isset( $_POST['step_aud'] ) && 'all' === $_POST['step_aud'] ? 'all' : 'colleague'; // phpcs:ignore
+		$cfg['product_count']  = isset( $_POST['product_count'] ) && 'jur' === $_POST['product_count'] ? 'jur' : 'najur'; // phpcs:ignore
+		unset( $cfg['step_mode'], $cfg['mix'], $cfg['mix_tax'], $cfg['gift_tax'], $cfg['gift_pool'], $cfg['gift_similar'] ); // retired settings
 		$cfg['product_aud']    = isset( $_POST['product_aud'] ) && 'all' === $_POST['product_aud'] ? 'all' : 'colleague'; // phpcs:ignore
 		update_option( KP_Offers::OPT, $cfg, false );
 		self::back( 'kp_done' );

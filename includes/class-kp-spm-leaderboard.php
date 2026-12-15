@@ -397,7 +397,7 @@ class KP_Spm_Leaderboard {
 		}
 		$rows = $lb[ $lg ];
 		?>
-		<section class="kp-card kp-spm-rank" id="kp-rank">
+		<section class="kp-card kp-spm-rank" id="kp-rank" data-nav="<?php esc_attr_e( 'رتبهٔ من', 'koushaplus' ); ?>">
 			<div class="kp-card__head"><h3><?php esc_html_e( 'رتبهٔ من', 'koushaplus' ); ?></h3>
 				<span class="kp-crm-chips" style="margin:0">
 					<?php foreach ( self::periods() as $k => $v ) : ?>

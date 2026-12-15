@@ -27,7 +27,13 @@ class KP_Spm_Crm_View {
 	}
 
 	private static function is_overdue( $l ) {
-		return $l->next_followup_at && in_array( $l->status, KP_Spm_Crm::open_statuses(), true ) && substr( $l->next_followup_at, 0, 10 ) <= current_time( 'Y-m-d' );
+		return $l->next_followup_at && in_array( $l->status, KP_Spm_Crm::followup_statuses(), true ) && substr( $l->next_followup_at, 0, 10 ) <= current_time( 'Y-m-d' );
+	}
+
+	/** Lead linked to a colleague (همکار) account. */
+	private static function is_colleague( $l ) {
+		$u = (int) $l->user_id ? get_userdata( (int) $l->user_id ) : null;
+		return $u && in_array( KP_ROLE, (array) $u->roles, true );
 	}
 
 	private static function options( array $opts, $sel ) {
@@ -317,10 +323,11 @@ class KP_Spm_Crm_View {
 		$lead   = isset( $_GET['kp_lead'] ) ? KP_Spm_Crm::get( absint( $_GET['kp_lead'] ) ) : null; // phpcs:ignore WordPress.Security.NonceVerification
 		$lead   = $lead && (int) $lead->marketer_id === (int) $uid ? $lead : null;
 		$status = isset( $_GET['kp_crm_status'] ) ? sanitize_key( wp_unslash( $_GET['kp_crm_status'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+		KP_Spm_Crm::sync_marketer( $uid ); // earlier customers and colleagues join the list
 		$counts = KP_Spm_Crm::counts( $uid );
 		$nonce  = wp_nonce_field( 'kp_crm_' . $uid, 'kp_crm_nonce', false, false );
 		?>
-		<section class="kp-card kp-crm" id="kp-crm">
+		<section class="kp-card kp-crm" id="kp-crm" data-nav="<?php esc_attr_e( 'پیگیری فروش', 'koushaplus' ); ?>">
 			<div class="kp-card__head"><h3><?php esc_html_e( 'مشتریان من (پیگیری فروش)', 'koushaplus' ); ?></h3><span><?php echo esc_html( sprintf( /* translators: %s: count */ __( '%s مشتری', 'koushaplus' ), self::num( array_sum( $counts ) ) ) ); ?></span></div>
 			<div class="kp-crm-chips">
 				<a class="kp-chip<?php echo '' === $status ? ' kp-chip--on' : ''; ?>" href="<?php echo esc_url( $url . '#kp-crm' ); ?>"><?php esc_html_e( 'همه', 'koushaplus' ); ?></a>
@@ -342,15 +349,15 @@ class KP_Spm_Crm_View {
 				<?php if ( ! $rows ) : ?>
 					<p class="kp-muted"><?php esc_html_e( 'هنوز مشتری‌ای در این فهرست نیست. فروشگاه‌هایی را که با آن‌ها صحبت می‌کنید از فرم زیر اضافه کنید.', 'koushaplus' ); ?></p>
 				<?php else : ?>
-					<div class="kp-table-wrap"><table class="kp-table">
+					<div class="kp-table-wrap"><table class="kp-table kp-table--cards">
 						<thead><tr><th><?php esc_html_e( 'مشتری', 'koushaplus' ); ?></th><th><?php esc_html_e( 'وضعیت', 'koushaplus' ); ?></th><th><?php esc_html_e( 'پیگیری بعدی', 'koushaplus' ); ?></th><th></th></tr></thead>
 						<tbody>
 						<?php foreach ( $rows as $l ) : ?>
 							<tr>
-								<td><b><?php echo esc_html( KP_Spm_Crm::label( $l ) ); ?></b><br><small class="kp-muted"><?php echo esc_html( $l->city ); ?> <span dir="ltr"><?php echo esc_html( KP_Jalali::fa( KP_Spm_Crm::shown_mobile( $l->mobile, $l->user_id ) ) ); ?></span></small></td>
-								<td><?php echo self::status_pill( $l->status ); // phpcs:ignore WordPress.Security.EscapeOutput ?></td>
-								<td<?php echo self::is_overdue( $l ) ? ' class="kp-crm-due"' : ''; ?>><?php echo esc_html( self::date( $l->next_followup_at ) ); ?></td>
-								<td><a class="kp-btn-ghost" href="<?php echo esc_url( add_query_arg( 'kp_lead', (int) $l->id, $url ) . '#kp-crm' ); ?>"><?php esc_html_e( 'باز کردن', 'koushaplus' ); ?></a></td>
+								<td class="kp-td-main"><b><?php echo esc_html( KP_Spm_Crm::label( $l ) ); ?></b><?php echo self::is_colleague( $l ) ? ' <span class="kp-chip kp-chip--gold">' . esc_html__( 'همکار', 'koushaplus' ) . '</span>' : ''; ?><?php echo 'import' === $l->source ? ' <span class="kp-chip">' . esc_html__( 'مشتری پیشین', 'koushaplus' ) . '</span>' : ''; ?><br><small class="kp-muted"><?php echo esc_html( $l->city ); ?> <span dir="ltr"><?php echo esc_html( KP_Jalali::fa( KP_Spm_Crm::shown_mobile( $l->mobile, $l->user_id ) ) ); ?></span></small></td>
+								<td data-label="<?php esc_attr_e( 'وضعیت', 'koushaplus' ); ?>"><?php echo self::status_pill( $l->status ); // phpcs:ignore WordPress.Security.EscapeOutput ?></td>
+								<td data-label="<?php esc_attr_e( 'پیگیری بعدی', 'koushaplus' ); ?>"<?php echo self::is_overdue( $l ) ? ' class="kp-crm-due"' : ''; ?>><?php echo esc_html( self::date( $l->next_followup_at ) ); ?></td>
+								<td class="kp-td-action"><a class="kp-btn-ghost" href="<?php echo esc_url( add_query_arg( 'kp_lead', (int) $l->id, $url ) . '#kp-crm' ); ?>"><?php esc_html_e( 'باز کردن', 'koushaplus' ); ?></a></td>
 							</tr>
 						<?php endforeach; ?>
 						</tbody>
@@ -379,7 +386,7 @@ class KP_Spm_Crm_View {
 	}
 
 	private static function panel_lead( $l, $url, $nonce ) {
-		$open  = in_array( $l->status, KP_Spm_Crm::open_statuses(), true );
+		$open  = in_array( $l->status, KP_Spm_Crm::followup_statuses(), true );
 		$allow = array();
 		foreach ( KP_Spm_Crm::statuses() as $k => $v ) {
 			if ( KP_Spm_Crm::can_set_status( $l->status, $k, false ) ) {

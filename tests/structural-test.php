@@ -233,13 +233,6 @@ check( KP_Offers::free_for( 24, array( array( 12, 1 ) ), true ) === 2, 'group 12
 check( KP_Offers::next_tier( 3, $t ) === array( 1, 1 ), 'next tier: 3 -> 1 more for 1 free' );
 check( KP_Offers::next_tier( 5, $t ) === array( 3, 3 ), 'next tier: 5 -> 3 more for 3 free' );
 check( KP_Offers::next_tier( 10, $t, false ) === null, 'next tier: none past the top without repeat' );
-check( abs( KP_Offers::weighted_price( array( array( 100, 6 ), array( 200, 6 ) ) ) - 150 ) < 0.001, 'weighted price: 6×100 + 6×200 -> 150' );
-check( abs( KP_Offers::weighted_price( array( array( 100, 9 ), array( 300, 3 ) ) ) - 150 ) < 0.001, 'weighted price: quantity weighs the average' );
-$c = array( 11 => 100, 12 => 140, 13 => 200 );
-check( KP_Offers::pick_free( $c, 150 ) === 12, 'pick: highest price not above the average (140 <= 150)' );
-check( KP_Offers::pick_free( $c, 150, 'cheapest' ) === 11, 'pick: cheapest mode' );
-check( KP_Offers::pick_free( array( 21 => 300, 22 => 250 ), 100 ) === 22, 'pick: nothing under the cap -> cheapest' );
-check( KP_Offers::pick_free( array(), 100 ) === 0, 'pick: no candidates' );
 
 if ( ! function_exists( 'wp_list_pluck' ) ) {
 	function wp_list_pluck( $a, $k ) { return array_map( function ( $x ) use ( $k ) { return is_array( $x ) ? $x[ $k ] : $x->$k; }, $a ); }
@@ -262,9 +255,8 @@ check( KP_Offers::clean_alloc( 'x', 4, $opts, 600 ) === null && KP_Offers::clean
 check( strpos( src( 'assets/kp-offers.js' ), 'donor' ) !== false && strpos( src( 'assets/kp-offers.js' ), "prop('disabled', left <= 0)" ) === false, 'cart UI: "+" never locks; moves a unit from another item when full' );
 check( strpos( $of, "'a:' . \$arid . ':' . \$id" ) !== false && strpos( $of, 'clean_alloc( isset( $alloc_s[ $arid ] )' ) !== false, 'custom split re-validated on every recalculation' );
 // v1.8.0 regression: brand rules use the same multi-count chooser as product gifts
-check( substr_count( $of, 'self::allocate( $res,' ) === 3, 'all gift paths (product, brand per product, brand as group) go through allocate()' );
+check( substr_count( $of, 'self::allocate( $res,' ) === 1 && substr_count( $of, 'self::give( $res,' ) === 2, 'single-product and group gifts share one routine (give → allocate)' );
 check( strpos( $of, 'kp-offer-choice' ) === false && strpos( $of, 'ajax_choose' ) === false && strpos( src( 'assets/kp-offers.js' ), 'kp_offer_choose' ) === false, 'old one-item drop-down removed everywhere' );
-check( strpos( $of, "if ( 'group' !== \$r['count'] )" ) !== false && strpos( $of, "'count' => 'each'" ) !== false, 'brand rule counts per product by default (also for rules saved before)' );
 // v1.8: gifts live with their product, and only from the same kind of product
 $names = array(
 	array( 'ژل آبرسان و ضدجوش گلاما پلاس ۵۰ میلی‌لیتر', 'ژل آبرسان ۲۴ ساعته گلاما پلاس ۵۰ میلی‌لیتر', true ),
@@ -286,9 +278,9 @@ check( KP_Offers::name_tokens( 'رژ‌لب ۵۰ میلی‌لیتر شماره 
 check( strpos( $of, "'woocommerce_after_cart_item_name'" ) !== false && strpos( $of, "'woocommerce_cart_item_class'" ) !== false, 'cart: chip under each product, gift rows styled as children' );
 check( strpos( $of, '$cart->cart_contents = self::ordered( $cart->cart_contents )' ) !== false, 'cart: each gift row placed right under its product' );
 check( strpos( $of, "'woocommerce_cart_totals_before_order_total'" ) !== false && strpos( $of, "'woocommerce_review_order_before_payment', array( __CLASS__, 'box' )" ) === false, 'totals row for gift value; big checkout box removed' );
-check( strpos( $ofa, 'KP_Offers::FAMILY' ) !== false && strpos( $ofa, 'kp_bulk_family_mode' ) !== false && strpos( $ofa, 'name="gift_similar"' ) !== false, 'admin: gift family (edit + bulk) and similarity mode' );
+check( strpos( $ofa, 'KP_Offers::FAMILY' ) !== false && strpos( $ofa, 'kp_bulk_family_mode' ) !== false , 'admin: gift family (edit + bulk)' );
 check( strpos( src( 'assets/kp-offers.js' ), 'kp-line-gift__toggle' ) !== false, 'cart UI: "تغییر هدیه" toggles the per-product chooser' );
-check( strpos( $ofa, 'name="count"' ) !== false, 'brand rule admin: count mode selectable' );
+check( strpos( $ofa, "self::radios( 'count'" ) !== false, 'brand rule admin: count mode selectable' );
 check( file_exists( "$root/tests/cart-sim.php" ), 'end-to-end cart simulation present' );
 check( strpos( $of, "check_ajax_referer( 'kp_offer', 'nonce' )" ) !== false && strpos( $of, 'function ajax_alloc' ) !== false, 'allocation save: nonce' );
 check( strpos( src( 'assets/kp-offers.js' ), 'kp_gift_alloc' ) !== false, 'cart UI posts the gift split' );
@@ -950,6 +942,81 @@ check( strpos( $rp, '"\xEF\xBB\xBF"' ) !== false, 'report CSV: UTF-8 BOM for Exc
 check( preg_match( "/function render_summaries\(.*?\) \{\s*if \( ! current_user_can\( KP_Spm::CAP_VIEW \) \|\| ! \\\$rows \) \{/", $rp ) === 1, 'summaries: need kp_spm_view' );
 check( strpos( $sa, 'KP_Spm_Report::buttons( $r );' ) !== false && strpos( $sa, "KP_Spm_Report::render_summaries( \$rows, \$r, \$now['sales'] );" ) !== false, 'dashboard shows report buttons and the work summaries' );
 check( strpos( $sa, 'list( $pts, $bars, $max, $grp ) = self::trend( $uid, $r );' ) !== false, 'dashboard chart and report share the same trend data' );
+
+// --- brand filter (v1.27): another brand on a brand page must not search inside the current brand
+check( kp_module( 'KP_Brand_Filter' ), 'brand filter: module registered' );
+require_once "$root/includes/class-kp-brand-filter.php";
+$bf_urls = array( 379 => 'https://koushaplus.ir/brand/tyra/', 384 => 'https://koushaplus.ir/brand/pieer/', 378 => 'https://koushaplus.ir/brand/theiamo/' );
+$bf_term = function ( $id ) use ( $bf_urls ) { return isset( $bf_urls[ $id ] ) ? $bf_urls[ $id ] : null; };
+$bf_shop = 'https://koushaplus.ir/shop/';
+$bf_tyra = 'https://koushaplus.ir/brand/tyra/';
+check( 'https://koushaplus.ir/brand/pieer/' === KP_Brand_Filter::rewrite( $bf_tyra . '?filtering=1&filter_product_brand=384', 379, $bf_term, $bf_shop ), 'brand filter: other brand on a brand page -> that brand\'s own page (bug: "Pieer inside Tyra" = 0 products)' );
+check( 'https://koushaplus.ir/brand/pieer/?filtering=1&stock_status=instock&min_price=100&orderby=price' === KP_Brand_Filter::rewrite( $bf_tyra . '?filtering=1&stock_status=instock&min_price=100&orderby=price&paged=3&filter_product_brand=384', 379, $bf_term, $bf_shop ), 'brand filter: other filters kept, paging dropped' );
+check( $bf_shop . '?filter_product_brand=384,378&filtering=1' === KP_Brand_Filter::rewrite( $bf_tyra . '?filter_product_brand=379,384,378', 379, $bf_term, $bf_shop ), 'brand filter: several brands -> shop with those brands, current one removed' );
+check( $bf_tyra === KP_Brand_Filter::rewrite( $bf_tyra . '?filtering=1&filter_product_brand=379', 379, $bf_term, $bf_shop ), 'brand filter: only the current brand -> clean brand page' );
+check( $bf_tyra . '?filter_pa_color=red' === KP_Brand_Filter::rewrite( $bf_tyra . '?filter_pa_color=red', 379, $bf_term, $bf_shop ) && $bf_tyra . '?filter_product_brand=999' === KP_Brand_Filter::rewrite( $bf_tyra . '?filter_product_brand=999', 379, $bf_term, $bf_shop ), 'brand filter: attribute links and unknown brands untouched' );
+$bf = src( 'includes/class-kp-brand-filter.php' );
+check( strpos( $bf, "if ( ! \$current ) {\n\t\t\treturn \$link;" ) !== false, 'brand filter: links rewritten only on a brand page (shop and categories keep multi-select)' );
+check( preg_match( "/function redirect_empty\(\).*?wp_safe_redirect\( \\\$target, 301 \)/s", $bf ) === 1, 'brand filter: old empty links (/brand/a/?filter_product_brand=b) redirected' );
+check( strpos( $bf, "'wp-widget-woocommerce_brand_nav' !== \$widget->get_name()" ) !== false, 'brand filter: markup changed only for the WooCommerce brand widget' );
+$bf_li  = '<li class="wc-layered-nav-term "><a href="x">پییر</a> <span class="count">10</span></li>';
+$bf_out = KP_Brand_Filter::decorate( '<ul class="wc-brand-list-layered-nav-product_brand">' . $bf_li . '</ul>', 'single', array( 'name' => 'تایرا', 'url' => $bf_shop, 'count' => '188' ) );
+check( false !== strpos( $bf_out, 'data-kp-mode="single"' ) && strpos( $bf_out, 'kp-brand-current' ) < strpos( $bf_out, 'پییر' ) && false === strpos( $bf_out, 'kp-brand-search' ), 'brand filter design: current brand first, radio mode, no search for few brands' );
+check( false !== strpos( KP_Brand_Filter::decorate( '<ul class="wc-brand-list-layered-nav-product_brand">' . str_repeat( $bf_li, 9 ) . '</ul>', 'multi' ), 'kp-brand-search' ), 'brand filter design: search box from 9 brands' );
+check( file_exists( "$root/assets/kp-brand-filter.css" ) && file_exists( "$root/assets/kp-brand-filter.js" ) && strpos( src( 'assets/kp-brand-filter.js' ), "document.addEventListener( 'input'" ) !== false, 'brand filter: assets exist; search is delegated (survives Woodmart AJAX shop)' );
+
+// --- marketer panel on phones (v1.27.1): wide tables must not push the panel past the screen
+$css = src( 'assets/kp.css' );
+check( strpos( $css, '.kp-mkt{grid-template-columns:minmax(0,1fr)}' ) !== false && strpos( $css, '.kp-mkt>*{min-width:0}' ) !== false, 'marketer panel: grid children may shrink (no horizontal page overflow on mobile)' );
+check( strpos( $css, '.kp-table--cards td[data-label]::before{content:attr(data-label)' ) !== false, 'marketer panel: tables become labelled cards on mobile' );
+$mk = src( 'includes/class-kp-marketer.php' ) . src( 'includes/class-kp-spm-crm-view.php' ) . src( 'includes/class-kp-spm-invoices-view.php' );
+check( substr_count( $mk, 'kp-table kp-table--cards' ) === 4, 'marketer panel: customers, commissions, CRM and invoices tables use card layout' );
+check( strpos( $mk, '<td data-label="وضعیت"><span class="kp-badge' ) !== false && strpos( $mk, '<td class="kp-td-action"><a class="kp-btn-ghost"' ) !== false, 'marketer panel: card cells labelled (commission status, CRM open button)' );
+check( strpos( src( 'includes/class-kp-marketer.php' ), '<nav class="kp-mkt-nav"' ) !== false && strpos( src( 'assets/kp-account.js' ), "querySelectorAll(':scope > [id][data-nav]')" ) !== false, 'marketer panel: jump bar built from the sections actually shown' );
+
+// --- earlier customers / colleagues in «مشتریان من» (v1.27.2)
+$cr = src( 'includes/class-kp-spm-crm.php' );
+$cv = src( 'includes/class-kp-spm-crm-view.php' );
+check( array( 'new', 'contacted', 'interested', 'ready', 'buyer' ) === KP_Spm_Crm::followup_statuses(), 'crm: buyers take follow-up dates too (repeat sales), lost does not' );
+check( preg_match( "/function render_panel\(.*?KP_Spm_Crm::sync_marketer\( \\\$uid \).*?KP_Spm_Crm::counts\( \\\$uid \)/s", $cv ) === 1, 'crm panel: missing referred customers synced before counting' );
+check( preg_match( "/function sync_marketer\(.*?get_transient\( \\\$lock \).*?LEFT JOIN.*?l\.id IS NULL.*?self::import_customer\(/s", $cr ) === 1, 'crm sync: throttled, only customers without a lead, through import (no events / points)' );
+check( preg_match( "/function customer_mobile\(.*?'kp_mobile'.*?'billing_phone'.*?user_login/s", $cr ) === 1 && strpos( $cr, "'mobile'       => self::customer_mobile( \$cid )," ) !== false, 'crm import: old colleagues without kp_mobile use billing phone / mobile username' );
+check( preg_match( "/function import_customer\(.*?'kp_crm_mine' === \\\$r->get_error_code\(\).*?'user_id' => \(int\) \\\$cid/s", $cr ) === 1, 'crm import: a hand-added lead of the same marketer is linked, not duplicated' );
+check( strpos( $cr, "if ( 'lost' === \$to ) {\n\t\t\t\$set['next_followup_at'] = null;" ) !== false && strpos( $cr, "status IN ('new','contacted','interested','ready','buyer')" ) !== false, 'crm: becoming buyer keeps the follow-up date; buyers show in overdue' );
+check( strpos( $cv, "KP_Spm_Crm::followup_statuses(), true ) && substr( \$l->next_followup_at" ) !== false && strpos( $cv, "\$open  = in_array( \$l->status, KP_Spm_Crm::followup_statuses(), true );" ) !== false, 'crm panel: follow-up form and overdue mark for buyers' );
+
+
+// --- v1.27.4: whole-group gifts per brand; add-to-cart multiple independent of gifts
+$qs = src( 'includes/class-kp-qty-step.php' );
+check( strpos( $qs, 'product_tiers' ) === false && strpos( $qs, 'step_mode' ) === false, 'add-to-cart multiple: no fallback to the gift tiers' );
+check( strpos( $qs, "'all' !== KP_Offers::config()['step_aud'] && ! KP_Pricing::is_colleague()" ) !== false && strpos( $of, "'step_aud'       => 'colleague'," ) !== false, 'add-to-cart multiple: colleagues by default, or everyone' );
+check( preg_match( "/function add_quantity\(.*?if \( KP_Offers::busy\(\) \) \{\s*return \\\$qty;/s", $qs ) === 1, 'add-to-cart multiple: gift lines added by the engine are not rounded up to a pack' );
+check( strpos( $qs, "'woocommerce_loop_add_to_cart_args'" ) !== false && strpos( src( 'includes/class-kp-offers-admin.php' ), "name=\"kp_bulk_step_mode\"" ) !== false, 'add-to-cart multiple: shop buttons send a pack; bulk edit field' );
+
+// --- v1.27.5: جور / ناجور (cart scenarios run in tests/offers-sim-test.php)
+check( array( 'jur', 'najur' ) === array_keys( KP_Offers::count_options() ) && 'najur' === KP_Offers::count_mode( 'each' ) && 'najur' === KP_Offers::count_mode( 'group' ) && 'jur' === KP_Offers::count_mode( 'jur' ), 'جور/ناجور: two counting modes; old «each» / «group» rules become ناجور' );
+$of  = src( 'includes/class-kp-offers.php' );
+$ofa = src( 'includes/class-kp-offers-admin.php' );
+check( strpos( $of, "\$r['count'] = self::count_mode( \$r['count'] );" ) !== false && strpos( $ofa, "'count'  => KP_Offers::count_mode(" ) !== false && strpos( $ofa, "'count' => 'najur'" ) !== false, 'جور/ناجور: normalised when read and saved; new rules start ناجور' );
+check( strpos( $of, "'product_count'  => 'najur'," ) !== false && strpos( $of, "if ( \$choose && 'najur' === \$mode ) {" ) !== false && strpos( $ofa, "self::radios( 'product_count'" ) !== false, 'جور/ناجور: single-product offers have the setting too; جور gifts are never swapped' );
+check( file_exists( "$root/tests/offers-sim-test.php" ), 'cart simulation test exists' );
+
+// --- v1.27.6: gift settings page simplified; retired options removed
+$of  = src( 'includes/class-kp-offers.php' );
+$ofa = src( 'includes/class-kp-offers-admin.php' );
+foreach ( array( 'weighted_price', 'pick_free', 'same_options', 'kinds_match', 'kind_key', 'same_kind', 'group_key', 'similar_cands', 'add_cand_product', 'group_products' ) as $m ) {
+	check( ! method_exists( 'KP_Offers', $m ), 'retired gift helper removed: ' . $m );
+}
+check( ! method_exists( 'KP_Offers', 'similar' ) && method_exists( 'KP_Offers', 'similar_names' ) && method_exists( 'KP_Offers', 'najur_keys' ), 'kind detection kept in najur_keys / similar_names' );
+foreach ( array( 'gift_tax', 'gift_pool', 'gift_similar', 'name="pool"', 'name="value"', 'name="same"' ) as $k ) {
+	check( strpos( $ofa, $k ) === false || ( 'gift_tax' === $k || 'gift_pool' === $k || 'gift_similar' === $k ) && strpos( $ofa, "\$cfg['" . $k . "']" ) !== false && 1 === substr_count( $ofa, $k ), 'admin: retired setting gone from the form: ' . $k );
+	check( strpos( $of, $k ) === false, 'engine: retired setting not read: ' . $k );
+}
+check( strpos( $ofa, "unset( \$cfg['step_mode'], \$cfg['mix'], \$cfg['mix_tax'], \$cfg['gift_tax'], \$cfg['gift_pool'], \$cfg['gift_similar'] );" ) !== false, 'admin: retired settings dropped from the option on save' );
+check( preg_match( '/private static function rule_form\(.*?private static function rules_table\(.*?private static function settings_form\(/s', $ofa ) === 1 && strpos( $ofa, 'private static function count_help(' ) !== false, 'admin page split into rule form / rules table / settings; جور/ناجور explained in one place' );
+check( strpos( $ofa, "self::radios( 'count'" ) !== false && strpos( $ofa, 'kp-of-radio' ) !== false, 'admin: جور / ناجور chosen with explained radio buttons' );
+check( strpos( $of, 'سقف ارزش' ) === false && strpos( $of, "'gift_tax'" ) === false, 'cart chooser: no value-cap wording left' );
+check( file_exists( "$root/tests/cart-sim.php" ) && strpos( src( 'tests/cart-sim.php' ), 'retired «group» rules count ناجور' ) !== false, 'cart simulation covers جور / ناجور, stand-ins and the multiple' );
 
 echo $fail ? "\n$fail FAILED\n" : "\nALL PASSED\n";
 exit( $fail ? 1 : 0 );

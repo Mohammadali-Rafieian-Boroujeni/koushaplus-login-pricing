@@ -2,7 +2,8 @@
 /**
  * Cart simulation — run: php tests/cart-sim.php
  * Runs the real KP_Offers::compute() / sync() against a stubbed WooCommerce cart with
- * realistic products: Glama brand rule 4:1, 8:3 and Tiamo brand rule 4:1.
+ * realistic products: Glama brand rule 4:1, 8:3 and Tiamo brand rule 4:1, counted ناجور
+ * (rules saved without a count) or جور; stock stand-ins; the add-to-cart multiple.
  */
 define( 'ABSPATH', '/' );
 define( 'DAY_IN_SECONDS', 86400 );
@@ -101,125 +102,131 @@ foreach ( $items as $id => $x ) {
 	$GLOBALS['terms'][ $id ]   = array( $x[2] );
 }
 $rule = function ( $term, $tiers ) {
-	return array( 'title' => '', 'active' => 1, 'tax' => 'product_brand', 'terms' => array( $term ), 'tiers' => $tiers, 'repeat' => 1, 'pool' => 'group', 'value' => 'avg', 'aud' => 'colleague', 'start' => '', 'end' => '' );
+	return array( 'title' => '', 'active' => 1, 'tax' => 'product_brand', 'terms' => array( $term ), 'tiers' => $tiers, 'repeat' => 1, 'aud' => 'colleague', 'start' => '', 'end' => '' );
 };
 $GLOBALS['opts']['kp_offers'] = array( 'rules' => array(
-	'r1' => $rule( 7, array( array( 4, 1 ), array( 8, 3 ) ) ), // saved before v1.7.2: no 'count' key
+	'r1' => $rule( 7, array( array( 4, 1 ), array( 8, 3 ) ) ), // saved before v1.27.5: no 'count' key -> ناجور
 	'r2' => $rule( 8, array( array( 4, 1 ) ) ),
 ) );
 $cart     = new Cart();
 WC()->cart = $cart;
 $fresh = function () use ( $cart ) { $cart->cart_contents = array(); WC()->session->set( 'kp_gift_alloc', array() ); };
+$under = function ( $res, $parent ) { return array_values( array_filter( $res['free'], function ( $f ) use ( $parent ) { return $parent === $f['parent']; } ) ); };
+$gifts = function () use ( $cart ) { return array_values( array_filter( $cart->cart_contents, function ( $it ) { return ! empty( $it['kp_offer'] ); } ) ); };
 
-/* ---------- A: Glama Plus gels 4 + 8 ---------- */
+/* ---------- A: ناجور — Glama Plus gels 4 + 8 count together (12 -> 4 gifts) ---------- */
 $fresh();
 $cart->add( $P[1], 4 );
 $cart->add( $P[2], 8 );
+$cart->add( $P[3], 3 );
 $res = KP_Offers::compute( $cart );
-check( 1 === $res['free']['g:r1:1']['qty'] && 'k1' === $res['free']['g:r1:1']['parent'] && 1 === $res['free']['g:r1:1']['product_id'], 'gel A × 4 -> 1 gift of gel A, attached to gel A' );
-check( 3 === $res['free']['g:r1:2']['qty'] && 'k2' === $res['free']['g:r1:2']['parent'] && 2 === $res['free']['g:r1:2']['product_id'], 'gel B × 8 -> 3 gifts of gel B, attached to gel B' );
-check( array_keys( $res['alloc']['gr1_2']['options'] ) == array( 1, 2 ), 'gel B can swap only with Glama Plus gels (no cream, no shampoo)' );
-check( 'gr1_1' === $res['line']['k1']['arid'] && 1 === $res['line']['k1']['n'], 'chip under gel A: 1 gift + chooser' );
+$g   = $under( $res, 'k1' );
+check( 1 === count( $g ) && 4 === $g[0]['qty'] && 1 === $g[0]['product_id'] && ! $under( $res, 'k2' ), 'ناجور: gel A 4 + gel B 8 = 12 -> 4 gifts, under the first cheapest gel' );
+$arid = $res['line']['k1']['arid'];
+$o    = array_keys( $res['alloc'][ $arid ]['options'] );
+sort( $o );
+check( '' !== $arid && array( 1, 2 ) === $o, 'gift may be swapped between the two gels only (no cream)' );
+check( 0 === $res['line']['k3']['n'] && false !== strpos( $res['line']['k3']['hint'], '۱ عدد دیگر' ), 'cream (another kind) counted alone: 3 -> hint «۱ عدد دیگر»' );
 
-/* ---------- B: customer splits gel B's 3 gifts: 2 × gel A + 1 × gel B ---------- */
-WC()->session->set( 'kp_gift_alloc', array( 'gr1_2' => array( 1 => 2, 2 => 1 ) ) );
+/* ---------- B: customer splits the 4 gifts 2 + 2; a forged split to cream is rejected ---------- */
+WC()->session->set( 'kp_gift_alloc', array( $arid => array( 1 => 2, 2 => 2 ) ) );
 $res = KP_Offers::compute( $cart );
-check( 2 === $res['free']['a:gr1_2:1']['qty'] && 1 === $res['free']['a:gr1_2:2']['qty'] && 'k2' === $res['free']['a:gr1_2:1']['parent'], 'split 2 + 1 kept on gel B\'s line' );
-WC()->session->set( 'kp_gift_alloc', array( 'gr1_2' => array( 3 => 3 ) ) );
+check( 2 === $res['free'][ 'a:' . $arid . ':1' ]['qty'] && 2 === $res['free'][ 'a:' . $arid . ':2' ]['qty'], 'split 2 × gel A + 2 × gel B kept' );
+WC()->session->set( 'kp_gift_alloc', array( $arid => array( 3 => 4 ) ) );
 $res = KP_Offers::compute( $cart );
-check( isset( $res['free']['g:r1:2'] ) && ! $res['alloc']['gr1_2']['custom'], 'forged split to cream (not same kind) rejected -> default' );
+check( ! $res['alloc'][ $arid ]['custom'] && 1 === $under( $res, 'k1' )[0]['product_id'], 'forged split to cream rejected -> default gift' );
 
-/* ---------- C: sync puts each gift right under its product ---------- */
-WC()->session->set( 'kp_gift_alloc', array( 'gr1_2' => array( 1 => 2, 2 => 1 ) ) );
+/* ---------- C: sync puts the gifts right under their product ---------- */
+WC()->session->set( 'kp_gift_alloc', array( $arid => array( 1 => 2, 2 => 2 ) ) );
 KP_Offers::sync( $cart );
 $order = array();
 foreach ( $cart->cart_contents as $k => $it ) {
 	$order[] = empty( $it['kp_offer'] ) ? $k : 'gift>' . $it['kp_parent'];
 }
-check( array( 'k1', 'gift>k1', 'k2', 'gift>k2', 'gift>k2' ) === $order, 'cart order: product, its gift(s), next product, its gift(s)' );
+check( array( 'k1', 'gift>k1', 'gift>k1', 'k2', 'k3' ) === $order, 'cart order: product, its gifts, then the next products' );
 
-/* ---------- D: Tiamo lipstick never offers pancake ---------- */
+/* ---------- D: Tiamo lipstick never gives pancake ---------- */
 $fresh();
 $cart->add( $P[4], 4 );
+$cart->add( $P[6], 3 );
 $res = KP_Offers::compute( $cart );
-$o   = array_keys( $res['alloc']['gr2_4']['options'] );
-sort( $o );
-check( array( 4, 5 ) === $o, 'lipstick × 4 -> gift from lipsticks only (shade 12 / 15), no pancake' );
-check( 4 === $res['free']['g:r2:4']['product_id'], 'default gift is the same lipstick' );
+$g   = $under( $res, 'k4' );
+check( 1 === count( $g ) && 4 === $g[0]['product_id'] && 1 === $g[0]['qty'] && ! $under( $res, 'k6' ), 'lipstick × 4 -> 1 lipstick; pancake × 3 counted alone, no gift' );
 
-/* ---------- E: hair shampoo only offers hair shampoo ---------- */
+/* ---------- E: shampoos of unequal price -> the cheaper one ---------- */
 $fresh();
-$cart->add( $P[7], 4 );
+$cart->add( $P[7], 2 );
+$cart->add( $P[8], 2 );
+$cart->add( $P[9], 4 );
 $res = KP_Offers::compute( $cart );
-$o   = array_keys( $res['alloc']['gr1_7']['options'] );
-sort( $o );
-check( array( 7, 8 ) === $o, 'hair shampoo × 4 -> hair shampoos only (no body shampoo, no gels)' );
+$hair = array_merge( $under( $res, 'k7' ), $under( $res, 'k8' ) );
+check( 1 === count( $hair ) && 8 === $hair[0]['product_id'] && 1 === $hair[0]['qty'], 'ناجور: hair shampoo 2 + 2 -> 1 gift of the cheaper hair shampoo' );
+check( 1 === count( $under( $res, 'k9' ) ) && 9 === $under( $res, 'k9' )[0]['product_id'], 'body shampoo is another kind: its own 4 -> its own gift' );
 
-/* ---------- F: manual gift family overrides the name match ---------- */
+/* ---------- F: a manual gift family decides the kind ---------- */
 $P[9]->meta['_kp_gift_family'] = 'شامپو گلاما';
 $P[7]->meta['_kp_gift_family'] = 'شامپو گلاما';
+$fresh();
+$cart->add( $P[7], 2 );
+$cart->add( $P[9], 2 );
+$cart->add( $P[8], 4 );
 $res = KP_Offers::compute( $cart );
-$o   = array_keys( $res['alloc']['gr1_7']['options'] );
-sort( $o );
-check( array( 7, 9 ) === $o, 'gift family: body shampoo allowed, unlabelled hair shampoo not' );
+$fam = array_merge( $under( $res, 'k7' ), $under( $res, 'k9' ) );
+check( 1 === count( $fam ) && 9 === $fam[0]['product_id'], 'gift family: hair 2 + body 2 -> 1 body shampoo (cheaper)' );
+check( 8 === $under( $res, 'k8' )[0]['product_id'], 'gift family: the unlabelled hair shampoo stays its own kind' );
 unset( $P[9]->meta['_kp_gift_family'], $P[7]->meta['_kp_gift_family'] );
 
-/* ---------- G: per-product counting and hints ---------- */
+/* ---------- G: جور — each item reaches the tiers on its own ---------- */
+$GLOBALS['opts']['kp_offers']['rules']['r1']['count'] = 'jur';
 $fresh();
 $cart->add( $P[1], 3 );
 $cart->add( $P[2], 3 );
 $res = KP_Offers::compute( $cart );
-check( ! $res['free'], '3 + 3 -> no gift' );
-check( false !== strpos( $res['line']['k1']['hint'], '۱ عدد دیگر' ) && false !== strpos( $res['line']['k2']['hint'], '۱ عدد دیگر' ), 'hint under each product: "۱ عدد دیگر…"' );
+check( ! $res['free'] && false !== strpos( $res['line']['k1']['hint'], '۱ عدد دیگر' ) && false !== strpos( $res['line']['k2']['hint'], '۱ عدد دیگر' ), 'جور: gel A 3 + gel B 3 -> no gift, a hint under each' );
+$cart->add( $P[2], 8 );
+$res = KP_Offers::compute( $cart );
+check( ! $under( $res, 'k1' ) && 3 === $under( $res, 'k2' )[0]['qty'] && 2 === $under( $res, 'k2' )[0]['product_id'] && '' === $res['line']['k2']['arid'], 'جور: gel B × 8 -> 3 × gel B, never swapped' );
+$GLOBALS['opts']['kp_offers']['rules']['r1']['count'] = 'group'; // retired mode
+$res = KP_Offers::compute( $cart );
+check( 1 === count( $res['free'] ) && 3 === array_values( $res['free'] )[0]['qty'], 'retired «group» rules count ناجور (3 + 8 = 11 -> 3)' );
+unset( $GLOBALS['opts']['kp_offers']['rules']['r1']['count'] );
 
 /* ---------- H: pure ordering helper ---------- */
 $c = array( 'a' => array(), 'g1' => array( 'kp_offer' => 'x', 'kp_parent' => 'b' ), 'b' => array(), 'g2' => array( 'kp_offer' => 'y', 'kp_parent' => 'gone' ) );
 check( array( 'a', 'b', 'g1', 'g2' ) === array_keys( KP_Offers::ordered( $c ) ), 'ordered(): gift after its parent; orphan gift stays at the end' );
 
-/* ---------- I: whole-group counting still works ---------- */
-$GLOBALS['opts']['kp_offers']['rules']['r1']['count'] = 'group';
-$res = KP_Offers::compute( $cart );
-check( 1 === array_sum( wp_list_pluck( $res['free'], 'qty' ) ) && isset( $res['alloc']['gr1'] ), 'count as group: 3 + 3 = 6 -> 1 gift, group chooser' );
-
-/* ---------- J: gift item out of stock -> a same-kind stand-in, else an honest shortage ---------- */
-$GLOBALS['opts']['kp_offers']['rules']['r1']['count'] = 'each';
-$gifts = function () use ( $cart ) { return array_values( array_filter( $cart->cart_contents, function ( $it ) { return ! empty( $it['kp_offer'] ); } ) ); };
+/* ---------- J: gift item out of stock -> a same-kind, same-price stand-in, else an honest shortage ---------- */
 $fresh();
-$P[4]->stock = 4; // all four are in the cart: none left to give
-$cart->add( $P[4], 4 );
+$cart->add( $P[4], 2 );
+$cart->add( $P[5], 2 );
+$P[4]->stock = 2; // both are in the cart: none left to give
 KP_Offers::sync( $cart );
 $g = $gifts();
 check( 1 === count( $g ) && 5 === $g[0]['product_id'] && 1 === $g[0]['quantity'] && 'k4' === $g[0]['kp_parent'], 'lipstick 12 sold out -> gift is lipstick 15 (stand-in), still under lipstick 12' );
 check( 0 === KP_Offers::short_for( 'k4' ), 'no shortage when a stand-in covers it' );
 KP_Offers::sync( $cart );
-$g = $gifts();
-check( 1 === count( $g ) && 5 === $g[0]['product_id'], 'second sync keeps the stand-in line (no flapping)' );
-$P[5]->stock = 0;
+check( 5 === $gifts()[0]['product_id'], 'second sync keeps the stand-in line (no flapping)' );
+$P[5]->stock = 2;
 KP_Offers::sync( $cart );
-check( ! $gifts() && 1 === KP_Offers::short_for( 'k4' ) && array( 'k4' => 1 ) === WC()->session->get( 'kp_gift_short' ), 'nothing in stock -> no gift line, shortage of 1 recorded under the product' );
-$P[4]->stock = 5;
+check( ! $gifts() && 1 === KP_Offers::short_for( 'k4' ), 'nothing in stock -> no gift line, shortage of 1 recorded under the product' );
+$P[4]->stock = null;
+$P[5]->stock = null;
 KP_Offers::sync( $cart );
 $g = $gifts();
 check( 1 === count( $g ) && 4 === $g[0]['product_id'] && 0 === KP_Offers::short_for( 'k4' ), 'stock back -> gift from the same lipstick again' );
-$P[4]->stock = null;
-$P[5]->stock = null;
 
-/* ---------- K: colleague quantity multiple ---------- */
+/* ---------- K: add-to-cart multiple: only the product's own field, never the gift tiers ---------- */
 require "$root/includes/class-kp-qty-step.php";
 check( 6 === KP_Qty_Step::round_up( 1, 6 ) && 6 === KP_Qty_Step::round_up( 6, 6 ) && 12 === KP_Qty_Step::round_up( 7, 6 ) && 0 === KP_Qty_Step::round_up( 0, 6 ) && 5 === KP_Qty_Step::round_up( 5, 1 ), 'round_up: 1->6, 6->6, 7->12, 0 stays 0, step 1 untouched' );
 $P[1]->meta['_kp_offer_tiers'] = '6:1';
-check( 6 === KP_Qty_Step::step_for( $P[1] ), 'multiple defaults to the first gift tier (6:1 -> 6)' );
+check( 1 === KP_Qty_Step::step_for( $P[1] ), 'gift tier 6:1 alone does not set a multiple' );
 $P[1]->meta['_kp_qty_step'] = '۱۲';
-check( 12 === KP_Qty_Step::step_for( $P[1] ), 'product field (Persian digits) overrides the tier' );
-$P[1]->meta['_kp_qty_step'] = '1';
-check( 1 === KP_Qty_Step::step_for( $P[1] ), 'field 1 = no multiple' );
+check( 12 === KP_Qty_Step::step_for( $P[1] ), 'product field (Persian digits) sets the multiple' );
 $P[1]->meta['_kp_qty_step'] = '6';
 $P[1]->stock = 4;
 check( 1 === KP_Qty_Step::step_for( $P[1] ), 'less than one pack in stock -> no multiple' );
 $P[1]->stock = null;
-$GLOBALS['opts']['kp_offers']['step_mode'] = 'off';
-unset( $P[1]->meta['_kp_qty_step'] );
-check( 1 === KP_Qty_Step::step_for( $P[1] ), 'mode off: no multiple without the product field' );
-unset( $P[1]->meta['_kp_offer_tiers'], $GLOBALS['opts']['kp_offers']['step_mode'] );
+unset( $P[1]->meta['_kp_offer_tiers'], $P[1]->meta['_kp_qty_step'] );
+
 echo $fail ? "\n$fail FAILED\n" : "\nALL PASSED\n";
 exit( $fail ? 1 : 0 );

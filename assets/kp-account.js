@@ -39,6 +39,20 @@
 	var link = document.getElementById('kp-mkt-link');
 	if (link) { link.addEventListener('focus', function () { link.select(); }); }
 
+	// Marketer panel: quick jump bar built from the sections actually shown.
+	var nav = document.querySelector('.kp-mkt-nav');
+	if (nav) {
+		var secs = nav.parentNode.querySelectorAll(':scope > [id][data-nav]');
+		if (secs.length > 2) {
+			secs.forEach(function (s) {
+				var a = document.createElement('a');
+				a.href = '#' + s.id; a.textContent = s.getAttribute('data-nav'); a.className = 'kp-mkt-nav__item';
+				nav.appendChild(a);
+			});
+			nav.hidden = false;
+		}
+	}
+
 	// Wallet top-up: chips, thousands separators, amount in words, min/max check.
 	var top = document.querySelector('.kp-topup');
 	if (top) {

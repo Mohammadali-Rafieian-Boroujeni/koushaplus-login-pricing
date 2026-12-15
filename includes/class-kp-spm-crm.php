@@ -49,6 +49,11 @@ class KP_Spm_Crm {
 		return array( 'new', 'contacted', 'interested', 'ready' );
 	}
 
+	/** Statuses that take a next follow-up date: the open funnel plus buyers (repeat sales). */
+	public static function followup_statuses() {
+		return array_merge( self::open_statuses(), array( 'buyer' ) );
+	}
+
 	public static function lost_reasons() {
 		return array(
 			'price'       => __( 'قیمت', 'koushaplus' ),
@@ -298,7 +303,7 @@ class KP_Spm_Crm {
 	/** Status change with history. $source: manual | admin | system (system changes are not activity). */
 	public static function set_status( $lead, $to, $lost = '', $source = 'manual' ) {
 		$set = array( 'status' => $to, 'lost_reason' => 'lost' === $to ? $lost : '' );
-		if ( in_array( $to, array( 'buyer', 'lost' ), true ) ) {
+		if ( 'lost' === $to ) {
 			$set['next_followup_at'] = null;
 		}
 		self::touch( $lead->id, $set );
@@ -365,7 +370,7 @@ class KP_Spm_Crm {
 			array_push( $v, $like, $like, $like, $like );
 		}
 		if ( ! empty( $q['overdue'] ) ) {
-			$w[] = "next_followup_at IS NOT NULL AND next_followup_at < %s AND status IN ('new','contacted','interested','ready')";
+			$w[] = "next_followup_at IS NOT NULL AND next_followup_at < %s AND status IN ('new','contacted','interested','ready','buyer')";
 			$v[] = gmdate( 'Y-m-d', strtotime( current_time( 'Y-m-d' ) ) + DAY_IN_SECONDS ) . ' 00:00:00';
 		}
 		$where = implode( ' AND ', $w );
@@ -459,9 +464,47 @@ class KP_Spm_Crm {
 		}
 	}
 
+	/**
+	 * A customer's mobile: kp_mobile (SMS login), else the billing phone, else a mobile-shaped
+	 * username — older colleagues signed up before SMS login and have no kp_mobile. '' when none.
+	 */
+	public static function customer_mobile( $uid ) {
+		foreach ( array( get_user_meta( $uid, 'kp_mobile', true ), get_user_meta( $uid, 'billing_phone', true ) ) as $m ) {
+			$m = KP_Auth::normalize_mobile( (string) $m );
+			if ( '' !== $m ) {
+				return $m;
+			}
+		}
+		$u = get_userdata( $uid );
+		return $u ? KP_Auth::normalize_mobile( $u->user_login ) : '';
+	}
+
+	/**
+	 * «مشتریان من» shows every customer of the marketer: referred customers who have no lead yet
+	 * (assigned before the CRM, or the one-time import was never run / skipped them) get one now,
+	 * as «سوابق گذشته» — no events, no points. Runs when the marketer opens the panel.
+	 */
+	public static function sync_marketer( $mid, $limit = 200 ) {
+		global $wpdb;
+		$lock = 'kp_crm_sync_' . (int) $mid;
+		if ( get_transient( $lock ) ) {
+			return 0; // at most every 10 minutes: customers that cannot get a lead (no mobile) are not retried on every page view
+		}
+		set_transient( $lock, 1, 10 * MINUTE_IN_SECONDS );
+		$ids = $wpdb->get_col( $wpdb->prepare( // phpcs:ignore
+			"SELECT m.user_id FROM {$wpdb->usermeta} m LEFT JOIN " . self::table() . ' l ON l.user_id = m.user_id WHERE m.meta_key = %s AND m.meta_value = %s AND l.id IS NULL ORDER BY m.user_id LIMIT %d',
+			KP_Marketer::REF, (string) (int) $mid, (int) $limit
+		) );
+		$made = 0;
+		foreach ( (array) $ids as $cid ) {
+			$made += self::import_customer( (int) $cid ) ? 1 : 0;
+		}
+		return $made;
+	}
+
 	/** Every assigned customer has a lead with its marketer (created, linked or transferred). */
 	public static function on_assigned( $customer_id, $marketer_id, $via ) {
-		$mobile = KP_Auth::normalize_mobile( (string) get_user_meta( $customer_id, 'kp_mobile', true ) );
+		$mobile = self::customer_mobile( $customer_id );
 		$lead   = self::by_user( $customer_id );
 		$lead   = $lead ? $lead : self::by_mobile( $mobile );
 		if ( ! $lead ) {
@@ -533,7 +576,7 @@ class KP_Spm_Crm {
 				}
 				self::add_note( $lead, $kind, $body, $src );
 				$fu = self::followup_value( isset( $p['followup'] ) ? $p['followup'] : '' );
-				if ( false !== $fu && '' !== $fu && in_array( $lead->status, self::open_statuses(), true ) ) {
+				if ( false !== $fu && '' !== $fu && in_array( $lead->status, self::followup_statuses(), true ) ) {
 					self::set_followup( $lead, $fu );
 				}
 				return array( (int) $lead->id, self::counts_as_followup( $kind, $body ) ? __( 'پیگیری ثبت شد.', 'koushaplus' ) : __( 'یادداشت ثبت شد (برای شمرده شدن به‌عنوان پیگیری دست‌کم ۱۰ نویسه بنویسید).', 'koushaplus' ) );
@@ -712,13 +755,21 @@ class KP_Spm_Crm {
 		$st     = KP_Account::store( $cid );
 		$u      = get_userdata( $cid );
 		$r      = self::create( $mid, array(
-			'mobile'       => (string) get_user_meta( $cid, 'kp_mobile', true ),
+			'mobile'       => self::customer_mobile( $cid ),
 			'store_name'   => $st['name'],
 			'city'         => $st['city'],
 			'contact_name' => $u ? trim( $u->first_name . ' ' . $u->last_name ) : '',
 			'status'       => $bought ? 'buyer' : 'new',
 			'created_at'   => (string) get_user_meta( $cid, KP_Marketer::REF . '_at', true ),
 		), 'import', $cid );
+		if ( is_wp_error( $r ) && 'kp_crm_mine' === $r->get_error_code() ) {
+			$have = self::get( (int) $r->get_error_data() );
+			if ( $have && ! (int) $have->user_id ) { // the marketer had added this shop by hand before it signed up
+				self::touch( $have->id, array( 'user_id' => (int) $cid ) );
+				self::note( $have->id, 'system', __( 'حساب مشتری به این سرنخ وصل شد.', 'koushaplus' ), 'linked', 0 );
+				return true;
+			}
+		}
 		return ! is_wp_error( $r );
 	}
 }

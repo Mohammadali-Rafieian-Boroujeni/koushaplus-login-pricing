@@ -41,10 +41,10 @@ class KP_Spm_Teams {
 		return array_map( 'intval', get_users( array( 'role' => KP_Marketer::ROLE, 'meta_key' => self::META, 'meta_value' => (string) (int) $sup, 'fields' => 'ID', 'number' => 1000 ) ) ); // phpcs:ignore
 	}
 
-	/** Assign (0 = none). Returns false for a user who is not a supervisor. */
+	/** Assign (0 = none). Returns false for a user who is not a supervisor, or when $mid is one (two levels only). */
 	public static function assign( $mid, $sup ) {
 		$sup = (int) $sup;
-		if ( $sup && ! self::is_supervisor( $sup ) ) {
+		if ( $sup && ( ! self::is_supervisor( $sup ) || self::is_supervisor( $mid ) ) ) {
 			return false;
 		}
 		if ( $sup ) {

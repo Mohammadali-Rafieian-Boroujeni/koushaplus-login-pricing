@@ -227,6 +227,9 @@ class KP_Activity {
 	}
 
 	private static function role_badge( $u ) {
+		if ( in_array( KP_Spm_Invoices::ROLE, (array) $u->roles, true ) ) {
+			return '<span class="kp-pill kp-pill--y">سرپرست فروش</span>';
+		}
 		if ( in_array( KP_ROLE, (array) $u->roles, true ) ) {
 			return '<span class="kp-pill kp-pill--g">همکار</span>';
 		}
@@ -278,7 +281,7 @@ class KP_Activity {
 	private static function render_online( $carts, $now ) {
 		$windows = array( 'now' => 'آنلاین الان', 'today' => 'امروز', '7' => '۷ روز', '30' => '۳۰ روز' );
 		$when    = isset( $_GET['when'] ) && isset( $windows[ $_GET['when'] ] ) ? sanitize_key( $_GET['when'] ) : 'now'; // phpcs:ignore
-		$role    = isset( $_GET['role'] ) && in_array( $_GET['role'], array( KP_ROLE, 'customer', KP_Marketer::ROLE ), true ) ? sanitize_key( $_GET['role'] ) : ''; // phpcs:ignore
+		$role    = isset( $_GET['role'] ) && in_array( $_GET['role'], array( KP_ROLE, 'customer', KP_Marketer::ROLE, KP_Spm_Invoices::ROLE ), true ) ? sanitize_key( $_GET['role'] ) : ''; // phpcs:ignore
 		$q       = isset( $_GET['q'] ) ? sanitize_text_field( wp_unslash( $_GET['q'] ) ) : ''; // phpcs:ignore
 		$paged   = isset( $_GET['paged'] ) ? max( 1, (int) $_GET['paged'] ) : 1; // phpcs:ignore
 		$since   = 'now' === $when ? $now - self::online_window() : ( 'today' === $when ? $now - ( current_time( 'timestamp' ) - strtotime( 'today', current_time( 'timestamp' ) ) ) : $now - (int) $when * DAY_IN_SECONDS );
@@ -288,7 +291,7 @@ class KP_Activity {
 			<input type="hidden" name="page" value="<?php echo esc_attr( self::PAGE ); ?>">
 			<div class="kp-seg" role="group" aria-label="بازهٔ زمانی"><?php foreach ( $windows as $k => $l ) : ?><a class="<?php echo $k === $when ? 'is-on' : ''; ?>" href="<?php echo esc_url( self::admin_url( array( 'when' => $k, 'role' => $role, 'q' => $q ) ) ); ?>"><?php echo esc_html( $l ); ?></a><?php endforeach; ?></div>
 			<input type="hidden" name="when" value="<?php echo esc_attr( $when ); ?>">
-			<select name="role"><option value="">همهٔ نقش‌ها</option><option value="customer" <?php selected( $role, 'customer' ); ?>>مشتری</option><option value="<?php echo esc_attr( KP_ROLE ); ?>" <?php selected( $role, KP_ROLE ); ?>>همکار</option><option value="<?php echo esc_attr( KP_Marketer::ROLE ); ?>" <?php selected( $role, KP_Marketer::ROLE ); ?>>بازاریاب</option></select>
+			<select name="role"><option value="">همهٔ نقش‌ها</option><option value="customer" <?php selected( $role, 'customer' ); ?>>مشتری</option><option value="<?php echo esc_attr( KP_ROLE ); ?>" <?php selected( $role, KP_ROLE ); ?>>همکار</option><option value="<?php echo esc_attr( KP_Marketer::ROLE ); ?>" <?php selected( $role, KP_Marketer::ROLE ); ?>>بازاریاب</option><option value="<?php echo esc_attr( KP_Spm_Invoices::ROLE ); ?>" <?php selected( $role, KP_Spm_Invoices::ROLE ); ?>>سرپرست فروش</option></select>
 			<input type="search" name="q" value="<?php echo esc_attr( $q ); ?>" placeholder="نام یا موبایل">
 			<button class="button">نمایش</button>
 		</form>

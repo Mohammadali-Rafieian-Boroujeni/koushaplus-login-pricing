@@ -130,6 +130,7 @@ class KP_Admin {
 					<ul class="kp-hub-links">
 						<li><a href="<?php echo esc_url( admin_url( 'admin.php?page=kp-wallet&tab=adjust' ) ); ?>">👛 شارژ / کسر دستی کیف پول</a></li>
 						<li><a href="<?php echo esc_url( admin_url( 'admin.php?page=kp-marketers&tab=add' ) ); ?>">📣 افزودن بازاریاب</a></li>
+						<li><a href="<?php echo esc_url( KP_Supervisor::admin_url() ); ?>">🧭 سرپرستان فروش و تیم‌ها</a></li>
 						<li><a href="<?php echo esc_url( admin_url( 'admin.php?page=kp-cheques&window=week' ) ); ?>">🗓 سررسید چک‌های این هفته</a></li>
 						<li><a href="<?php echo esc_url( admin_url( 'admin.php?page=kp-offers' ) ); ?>">🎁 هدیه‌های کالایی</a></li>
 						<li><a href="<?php echo esc_url( admin_url( 'admin.php?page=kp-stores' ) ); ?>">📍 فروشگاه‌ها روی نقشه</a></li>

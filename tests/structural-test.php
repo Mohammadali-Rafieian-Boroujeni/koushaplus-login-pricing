@@ -407,7 +407,7 @@ check( preg_match( '/function make_marketer.*?KP_Auth::is_staff.*?KP_ROLE/s', $m
 $au = src( 'includes/class-kp-auth.php' );
 check( preg_match( "/function is_staff.*?'manage_options', 'manage_woocommerce', 'edit_others_posts', 'publish_posts'/s", $au ) === 1 && ! preg_match( "/function is_staff[^}]*'edit_posts'/s", $au ), 'staff = real staff capabilities, not edit_posts (some plugins give that to customers)' );
 check( strpos( $mk, "'httponly' => true" ) !== false && strpos( $mk, "'samesite' => 'Lax'" ) !== false, 'referral cookie: httponly + SameSite' );
-check( strpos( src( 'includes/class-kp-pricing.php' ), 'KP_Marketer::is_marketer() ? self::marketer_price_html' ) !== false && strpos( src( 'includes/class-kp-pricing.php' ), 'function filter_price( $price, $product ) {' . "\n\t\tif ( ! self::is_colleague()" ) !== false, 'marketers see colleague prices; cart price stays retail' );
+check( strpos( src( 'includes/class-kp-pricing.php' ), 'self::is_quoter() ? self::marketer_price_html' ) !== false && strpos( src( 'includes/class-kp-pricing.php' ), 'function filter_price( $price, $product ) {' . "\n\t\tif ( ! self::pays_wholesale()" ) !== false, 'marketers see colleague prices; cart price stays retail' );
 check( strpos( src( 'includes/class-kp-auth.php' ), "KP_Marketer::apply_code( \$user->ID" ) !== false && strpos( src( 'assets/kp.js' ), 'mkt:' ) !== false, 'login page: optional marketer code' );
 
 // --- v1.13: architecture (autoloader + module registry + admin hub)
@@ -989,7 +989,7 @@ check( strpos( $cv, "KP_Spm_Crm::followup_statuses(), true ) && substr( \$l->nex
 // --- v1.27.4: whole-group gifts per brand; add-to-cart multiple independent of gifts
 $qs = src( 'includes/class-kp-qty-step.php' );
 check( strpos( $qs, 'product_tiers' ) === false && strpos( $qs, 'step_mode' ) === false, 'add-to-cart multiple: no fallback to the gift tiers' );
-check( strpos( $qs, "'all' !== KP_Offers::config()['step_aud'] && ! KP_Pricing::is_colleague()" ) !== false && strpos( $of, "'step_aud'       => 'colleague'," ) !== false, 'add-to-cart multiple: colleagues by default, or everyone' );
+check( strpos( $qs, 'if ( ! $product || ! KP_Pricing::pays_wholesale() ) {' ) !== false && strpos( $of, 'step_aud' ) === false, 'add-to-cart multiple: colleagues and supervisors only, no «everyone» setting' );
 check( preg_match( "/function add_quantity\(.*?if \( KP_Offers::busy\(\) \) \{\s*return \\\$qty;/s", $qs ) === 1, 'add-to-cart multiple: gift lines added by the engine are not rounded up to a pack' );
 check( strpos( $qs, "'woocommerce_loop_add_to_cart_args'" ) !== false && strpos( src( 'includes/class-kp-offers-admin.php' ), "name=\"kp_bulk_step_mode\"" ) !== false, 'add-to-cart multiple: shop buttons send a pack; bulk edit field' );
 
@@ -997,7 +997,7 @@ check( strpos( $qs, "'woocommerce_loop_add_to_cart_args'" ) !== false && strpos(
 check( array( 'jur', 'najur' ) === array_keys( KP_Offers::count_options() ) && 'najur' === KP_Offers::count_mode( 'each' ) && 'najur' === KP_Offers::count_mode( 'group' ) && 'jur' === KP_Offers::count_mode( 'jur' ), 'جور/ناجور: two counting modes; old «each» / «group» rules become ناجور' );
 $of  = src( 'includes/class-kp-offers.php' );
 $ofa = src( 'includes/class-kp-offers-admin.php' );
-check( strpos( $of, "\$r['count'] = self::count_mode( \$r['count'] );" ) !== false && strpos( $ofa, "'count'  => KP_Offers::count_mode(" ) !== false && strpos( $ofa, "'count' => 'najur'" ) !== false, 'جور/ناجور: normalised when read and saved; new rules start ناجور' );
+check( strpos( $of, "\$r['count']    = self::count_mode( \$r['count'] );" ) !== false && strpos( $ofa, "'count'  => KP_Offers::count_mode(" ) !== false && strpos( $ofa, "'count' => 'najur'" ) !== false, 'جور/ناجور: normalised when read and saved; new rules start ناجور' );
 check( strpos( $of, "'product_count'  => 'najur'," ) !== false && strpos( $of, "if ( \$choose && 'najur' === \$mode ) {" ) !== false && strpos( $ofa, "self::radios( 'product_count'" ) !== false, 'جور/ناجور: single-product offers have the setting too; جور gifts are never swapped' );
 check( file_exists( "$root/tests/offers-sim-test.php" ), 'cart simulation test exists' );
 
@@ -1017,6 +1017,14 @@ check( preg_match( '/private static function rule_form\(.*?private static functi
 check( strpos( $ofa, "self::radios( 'count'" ) !== false && strpos( $ofa, 'kp-of-radio' ) !== false, 'admin: جور / ناجور chosen with explained radio buttons' );
 check( strpos( $of, 'سقف ارزش' ) === false && strpos( $of, "'gift_tax'" ) === false, 'cart chooser: no value-cap wording left' );
 check( file_exists( "$root/tests/cart-sim.php" ) && strpos( src( 'tests/cart-sim.php' ), 'retired «group» rules count ناجور' ) !== false, 'cart simulation covers جور / ناجور, stand-ins and the multiple' );
+
+// --- v1.28.0: whole-brand offer (cart scenarios in tests/cart-sim.php, section L)
+$of  = src( 'includes/class-kp-offers.php' );
+$ofa = src( 'includes/class-kp-offers-admin.php' );
+check( method_exists( 'KP_Offers', 'rule_products' ) && method_exists( 'KP_Offers', 'full_missing' ) && strpos( $of, "'value' => 'outofstock', 'compare' => '!='" ) !== false, 'whole brand: required products = published, in stock' );
+check( strpos( $of, "continue; // not complete: these items stay for the ordinary offers" ) !== false && strpos( $of, "return array_filter( \$out, function ( \$r ) { return \$r['full']; } ) +" ) !== false, 'whole brand: weighed first; an incomplete basket falls back to the ordinary offer' );
+check( strpos( $ofa, 'name="full"' ) !== false && strpos( $ofa, 'name="full_min"' ) !== false && strpos( $ofa, "'full_min' => isset( \$in['full_min'] ) ? max( 1, min( 1000," ) !== false, 'whole brand: admin checkbox and minimum, saved within 1..1000' );
+check( strpos( src( 'tests/cart-sim.php' ), 'L: whole-brand offer' ) !== false, 'whole brand: cart simulation present' );
 
 echo $fail ? "\n$fail FAILED\n" : "\nALL PASSED\n";
 exit( $fail ? 1 : 0 );

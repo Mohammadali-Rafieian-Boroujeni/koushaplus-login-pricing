@@ -269,9 +269,12 @@ class KP_Spm_Admin {
 		return $out;
 	}
 
-	/** One row per marketer with this period, the previous one and follow-up status. */
-	public static function marketer_rows( array $r, array $t ) {
-		$scope = KP_Spm_Teams::scope();
+	/**
+	 * One row per marketer with this period, the previous one and follow-up status.
+	 * $only: IDs of one team (supervisor panel); by default what the current user may see.
+	 */
+	public static function marketer_rows( array $r, array $t, $only = null ) {
+		$scope = is_array( $only ) ? $only : KP_Spm_Teams::scope();
 		$users = array_values( array_filter( KP_Marketer::marketers(), function ( $u ) use ( $scope ) { return KP_Spm_Teams::allows( $scope, $u->ID ); } ) );
 		$ids   = array_map( function ( $u ) { return (int) $u->ID; }, $users );
 		if ( $ids ) {

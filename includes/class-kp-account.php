@@ -13,7 +13,7 @@ class KP_Account {
 	const EP_STORE   = 'kp-store';
 
 	public static function endpoints() {
-		return array( self::EP_CHEQUES, self::EP_INQUIRY, self::EP_STORE, KP_Marketer::EP, KP_Wallet::EP );
+		return array( self::EP_CHEQUES, self::EP_INQUIRY, self::EP_STORE, KP_Marketer::EP, KP_Supervisor::EP, KP_Wallet::EP );
 	}
 
 	public static function init() {

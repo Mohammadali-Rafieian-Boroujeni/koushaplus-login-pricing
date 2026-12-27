@@ -107,7 +107,8 @@ class KP_Spm {
 
 	/** Add capabilities once per CAPS_VERSION (cheap option check on every load). */
 	public static function ensure_caps( $force = false ) {
-		if ( ! $force && get_option( 'kp_spm_caps' ) === self::CAPS_VERSION ) {
+		// A lost supervisor role (role editor, reinstall) is rebuilt even when the version matches.
+		if ( ! $force && get_option( 'kp_spm_caps' ) === self::CAPS_VERSION && get_role( KP_Spm_Invoices::ROLE ) ) {
 			return;
 		}
 		if ( ! get_role( KP_Spm_Invoices::ROLE ) ) {

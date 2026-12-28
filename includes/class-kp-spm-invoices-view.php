@@ -72,7 +72,7 @@ class KP_Spm_Invoices_View {
 		$rev  = KP_Spm_Invoices::to_review();
 		$scp  = KP_Spm_Teams::scope();
 		?>
-		<?php if ( null !== $scp ) : ?><p class="description"><?php echo esc_html( sprintf( /* translators: %s: count */ __( 'تیم شما: %s بازاریاب. فقط فاکتورهای تیم خودتان را می‌بینید و ثبت می‌کنید.', 'koushaplus' ), KP_Jalali::fa( count( $scp ) ) ) ); ?><?php if ( ! $scp ) : ?> <b><?php esc_html_e( 'هنوز بازاریابی به تیم شما وصل نشده است؛ مدیر باید در فرم هر بازاریاب، شما را «سرپرست» بگذارد.', 'koushaplus' ); ?></b><?php endif; ?></p><?php endif; ?>
+		<?php if ( null !== $scp ) : ?><p class="description"><?php echo esc_html( sprintf( /* translators: %s: count */ __( 'تیم شما: %s بازاریاب. فقط فاکتورهای تیم خودتان را می‌بینید و ثبت می‌کنید.', 'koushaplus' ), KP_Jalali::fa( count( $scp ) ) ) ); ?><?php if ( ! $scp ) : ?> <b><?php esc_html_e( 'هنوز بازاریابی به تیم شما وصل نشده است؛ مدیر باید در «بازاریابان ← سرپرستان» تیم شما را بچیند.', 'koushaplus' ); ?></b><?php endif; ?></p><?php endif; ?>
 		<?php if ( $rev && ! $f['review'] ) : ?><div class="notice notice-info inline"><p><?php echo esc_html( sprintf( /* translators: %s: count */ __( '%s فاکتور از بازاریابان در انتظار بررسی است.', 'koushaplus' ), KP_Jalali::fa( $rev ) ) ); ?> <a href="<?php echo esc_url( KP_Spm_Invoices::url( array( 'review' => 1 ) ) ); ?>"><?php esc_html_e( 'بررسی', 'koushaplus' ); ?></a></p></div><?php endif; ?>
 		<?php if ( $pend ) : ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="kp-hub-panel kp-inv-pending">

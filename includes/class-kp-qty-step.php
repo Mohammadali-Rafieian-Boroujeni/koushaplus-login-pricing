@@ -7,7 +7,7 @@ defined( 'ABSPATH' ) || exit;
  *
  *  - Per product (or variation, or bulk edit) field; variations inherit the product's.
  *    Empty or 1 = one by one. Independent of the gift tiers (no fallback to them).
- *  - For colleagues or for everyone (offers setting step_aud); never above the stock that is left.
+ *  - Colleagues and sales supervisors (whoever pays the colleague price); everyone else always buys one by one. Never above the stock that is left.
  *  - Quantities added or updated in the cart are rounded up to the multiple; gift lines the
  *    offer engine adds keep their exact quantity.
  */
@@ -35,9 +35,9 @@ class KP_Qty_Step {
 		return max( 0, min( 1000, $v ) );
 	}
 
-	/** The multiple for $product and the current user (1 = none). */
+	/** The multiple for $product and the current user (1 = none; always 1 for anyone who pays the retail price). */
 	public static function step_for( $product ) {
-		if ( ! $product || ( 'all' !== KP_Offers::config()['step_aud'] && ! KP_Pricing::is_colleague() ) ) {
+		if ( ! $product || ! KP_Pricing::pays_wholesale() ) {
 			return 1;
 		}
 		$step = max( 1, (int) apply_filters( 'kp_qty_step', self::own( $product ), $product ) );

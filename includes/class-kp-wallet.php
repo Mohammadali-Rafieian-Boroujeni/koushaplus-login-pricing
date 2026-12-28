@@ -87,7 +87,7 @@ class KP_Wallet {
 		}
 		if ( 'colleagues' === KP_Settings::get( 'wallet_audience' ) ) {
 			$u = get_userdata( $uid );
-			return $u && array_intersect( array( KP_ROLE, KP_Marketer::ROLE ), (array) $u->roles );
+			return $u && array_intersect( array( KP_ROLE, KP_Marketer::ROLE, KP_Spm_Invoices::ROLE ), (array) $u->roles );
 		}
 		return true;
 	}

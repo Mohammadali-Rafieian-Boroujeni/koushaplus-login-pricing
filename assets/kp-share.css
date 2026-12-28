@@ -1,0 +1,10 @@
+/* Share button on the product photo. right / left are physical on purpose: always the top right corner. */
+.kp-share{position:absolute;top:10px;right:10px;z-index:5;direction:rtl}
+.kp-share [hidden]{display:none!important}
+.kp-share .kp-share__btn{display:flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:0;margin:0;padding:0;border:0;border-radius:50%;background:#fff;color:#333;box-shadow:0 0 6px rgba(0,0,0,.14);cursor:pointer;transition:color .2s}
+.kp-share .kp-share__btn:hover,.kp-share .kp-share__btn[aria-expanded="true"]{background:#fff;color:var(--wd-primary-color,#7b3fe4)}
+.kp-share .kp-share__btn:focus-visible,.kp-share .kp-share__item:focus-visible{outline:2px solid var(--wd-primary-color,#7b3fe4);outline-offset:2px}
+.kp-share__btn svg{width:20px;height:20px;display:block}
+.kp-share__menu{position:absolute;top:52px;right:0;min-width:150px;padding:6px;border-radius:12px;background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.16)}
+.kp-share .kp-share__item{display:block;width:100%;min-height:0;margin:0;padding:10px 12px;border:0;border-radius:8px;background:none;color:#333;font:inherit;font-size:14px;font-weight:400;line-height:1.5;text-align:right;text-transform:none;text-decoration:none;box-shadow:none;cursor:pointer}
+.kp-share .kp-share__item:hover{background:#f4f1f9;color:#333}

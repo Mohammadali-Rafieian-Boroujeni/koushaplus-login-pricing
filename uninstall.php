@@ -25,3 +25,14 @@ foreach ( wp_roles()->role_objects as $kp_r ) {
 	}
 }
 delete_option( 'kp_spm_caps' );
+// App and alerts (v1.29.0): settings and who has seen which alert.
+delete_option( 'kp_app' );
+delete_option( 'kp_app_icons' );
+$kp_up = wp_upload_dir( null, false );
+foreach ( (array) glob( $kp_up['basedir'] . '/kp-app/*.png' ) as $kp_f ) {
+	wp_delete_file( $kp_f ); // phone icons made by the plugin
+}
+delete_metadata( 'user', 0, 'kp_app_seen', '', true );
+foreach ( (array) glob( $kp_up['basedir'] . '/kp-share/*.jpg' ) as $kp_f ) {
+	wp_delete_file( $kp_f ); // light link-preview images made by the plugin
+}

@@ -78,7 +78,7 @@ $GLOBALS['wc'] = new WCStub();
 $GLOBALS['wc']->session = new Session();
 function WC() { return $GLOBALS['wc']; }
 
-class KP_Pricing { static function is_colleague() { return true; } }
+class KP_Pricing { static $coll = true; static function is_colleague() { return self::$coll; } static function pays_wholesale() { return self::$coll; } }
 require "$root/includes/class-kp-auth.php";
 require "$root/includes/class-kp-jalali.php";
 require "$root/includes/class-kp-offers.php";
@@ -215,6 +215,25 @@ KP_Offers::sync( $cart );
 $g = $gifts();
 check( 1 === count( $g ) && 4 === $g[0]['product_id'] && 0 === KP_Offers::short_for( 'k4' ), 'stock back -> gift from the same lipstick again' );
 
+/* ---------- L: whole-brand offer (v1.28.0): only when every Tiamo product is in the cart ---------- */
+check( array( 6 ) === KP_Offers::full_missing( array( 4, 5, 6 ), array( 4 => 4, 5 => 1 ) ) && array( 5, 6 ) === KP_Offers::full_missing( array( 4, 5, 6 ), array( 4 => 4, 5 => 1 ), 2 ) && array() === KP_Offers::full_missing( array( 4, 5 ), array( 4 => 2, 5 => 2, 9 => 1 ), 2 ), 'full_missing(): what the basket still lacks, with a minimum of each' );
+$GLOBALS['opts']['kp_offers']['rules']['rfull'] = array_merge( $rule( 8, array( array( 4, 2 ) ) ), array( 'title' => 'کل تیامو', 'full' => 1 ) );
+check( 'rfull' === array_keys( KP_Offers::active_rules() )[0], 'whole-brand rules are weighed before the ordinary ones' );
+$fresh();
+$cart->add( $P[4], 4 );
+$res = KP_Offers::compute( $cart );
+check( 1 === count( $res['free'] ) && 1 === array_values( $res['free'] )[0]['qty'] && false === strpos( array_values( $res['free'] )[0]['label'], 'خرید کامل' ), 'incomplete Tiamo basket -> the ordinary Tiamo offer (4:1 -> 1)' );
+check( 1 === count( $res['hints'] ) && false !== strpos( $res['hints'][0], '۲ کالای دیگر' ) && false !== strpos( $res['hints'][0], 'پنکیک تیامو' ), 'hint under the cart names what is missing' );
+$cart->add( $P[5], 1 );
+$cart->add( $P[6], 1 );
+$res = KP_Offers::compute( $cart );
+$g   = array_values( $res['free'] );
+check( 1 === count( $g ) && 2 === $g[0]['qty'] && false !== strpos( $g[0]['label'], 'خرید کامل «کل تیامو»' ) && ! $res['hints'], 'complete basket -> the whole-brand offer (lipsticks 5 -> 2), ordinary offer not added on top' );
+$GLOBALS['opts']['kp_offers']['rules']['rfull']['full_min'] = 2;
+$res = KP_Offers::compute( $cart );
+check( 1 === array_values( $res['free'] )[0]['qty'] && false !== strpos( $res['hints'][0], 'از هر کدام ۲ عدد' ), 'minimum 2 of each not met -> ordinary offer and the hint says «از هر کدام ۲ عدد»' );
+unset( $GLOBALS['opts']['kp_offers']['rules']['rfull'] );
+
 /* ---------- K: add-to-cart multiple: only the product's own field, never the gift tiers ---------- */
 require "$root/includes/class-kp-qty-step.php";
 check( 6 === KP_Qty_Step::round_up( 1, 6 ) && 6 === KP_Qty_Step::round_up( 6, 6 ) && 12 === KP_Qty_Step::round_up( 7, 6 ) && 0 === KP_Qty_Step::round_up( 0, 6 ) && 5 === KP_Qty_Step::round_up( 5, 1 ), 'round_up: 1->6, 6->6, 7->12, 0 stays 0, step 1 untouched' );
@@ -222,6 +241,11 @@ $P[1]->meta['_kp_offer_tiers'] = '6:1';
 check( 1 === KP_Qty_Step::step_for( $P[1] ), 'gift tier 6:1 alone does not set a multiple' );
 $P[1]->meta['_kp_qty_step'] = '۱۲';
 check( 12 === KP_Qty_Step::step_for( $P[1] ), 'product field (Persian digits) sets the multiple' );
+$GLOBALS['opts']['kp_offers']['step_aud'] = 'all'; // left over from an older version
+KP_Pricing::$coll = false;
+check( 1 === KP_Qty_Step::step_for( $P[1] ), 'ordinary customer: always one by one, also with the old «everyone» setting' );
+KP_Pricing::$coll = true;
+unset( $GLOBALS['opts']['kp_offers']['step_aud'] );
 $P[1]->meta['_kp_qty_step'] = '6';
 $P[1]->stock = 4;
 check( 1 === KP_Qty_Step::step_for( $P[1] ), 'less than one pack in stock -> no multiple' );

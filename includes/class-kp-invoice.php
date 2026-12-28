@@ -22,7 +22,7 @@ class KP_Invoice {
 
 	const QV       = 'kp_invoice';
 	const RETAIL   = '_kp_retail_unit';   // order item meta: consumer unit price at checkout
-	const BUYER    = '_kp_buyer_type';    // order meta: colleague | marketer | customer
+	const BUYER    = '_kp_buyer_type';    // order meta: colleague | marketer | supervisor | customer
 	const BULK     = 'kp_invoice_print';
 	const BULK_CSV = 'kp_orders_csv';
 
@@ -118,6 +118,9 @@ class KP_Invoice {
 			return 'guest';
 		}
 		$roles = (array) $u->roles;
+		if ( in_array( KP_Spm_Invoices::ROLE, $roles, true ) ) {
+			return 'supervisor';
+		}
 		if ( in_array( KP_Marketer::ROLE, $roles, true ) ) {
 			return 'marketer';
 		}
@@ -125,7 +128,7 @@ class KP_Invoice {
 	}
 
 	public static function buyer_label( $type ) {
-		$l = array( 'colleague' => 'همکار (فروشگاه)', 'marketer' => 'بازاریاب', 'customer' => 'مشتری', 'guest' => 'مهمان' );
+		$l = array( 'colleague' => 'همکار (فروشگاه)', 'marketer' => 'بازاریاب', 'supervisor' => 'سرپرست فروش', 'customer' => 'مشتری', 'guest' => 'مهمان' );
 		return isset( $l[ $type ] ) ? $l[ $type ] : '—';
 	}
 
@@ -188,7 +191,8 @@ class KP_Invoice {
 		if ( ! self::available( $order ) ) {
 			return;
 		}
-		echo '<div class="form-field form-field-wide"><h3>فاکتور</h3><p>'
+		$type = (string) $order->get_meta( self::BUYER );
+		echo '<div class="form-field form-field-wide"><h3>فاکتور</h3><p>نوع خریدار: <b>' . esc_html( self::buyer_label( '' !== $type ? $type : self::buyer_type_of( $order->get_customer_id() ) ) ) . '</b></p><p>'
 			. '<a class="button" target="_blank" rel="noopener" href="' . esc_url( self::url( $order ) ) . '">فاکتور کامل (نسخهٔ مدیر)</a> '
 			. '<a class="button" target="_blank" rel="noopener" href="' . esc_url( self::url( $order, array( 'copy' => 'customer' ) ) ) . '">نسخهٔ مشتری</a> '
 			. '<a class="button" href="' . esc_url( self::url( $order, array( 'dl' => 1 ) ) ) . '">دانلود</a></p></div>';

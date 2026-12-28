@@ -209,6 +209,35 @@ class KP_Marketer {
 		update_user_meta( $uid, 'kp_mkt_log', array_slice( $log, -50 ) );
 	}
 
+	/** The account with this mobile, created as a customer if there is none. WP_User or WP_Error. */
+	public static function account_for_mobile( $raw, $first = '', $last = '' ) {
+		$mobile = KP_Auth::normalize_mobile( $raw );
+		if ( '' === $mobile ) {
+			return new WP_Error( 'kp', 'شمارهٔ موبایل درست نیست.' );
+		}
+		$u = KP_Auth::find_user_by_mobile( $mobile );
+		if ( $u ) {
+			return $u;
+		}
+		$first = sanitize_text_field( $first );
+		$last  = sanitize_text_field( $last );
+		$name  = trim( $first . ' ' . $last );
+		$id    = wp_insert_user( array(
+			'user_login'   => $mobile,
+			'user_pass'    => wp_generate_password( 24 ),
+			'first_name'   => $first,
+			'last_name'    => $last,
+			'display_name' => '' !== $name ? $name : $mobile,
+			'role'         => 'customer',
+		) );
+		if ( is_wp_error( $id ) ) {
+			return new WP_Error( 'kp', 'ساخت حساب ناموفق بود: ' . $id->get_error_message() );
+		}
+		update_user_meta( $id, 'kp_mobile', $mobile );
+		update_user_meta( $id, 'billing_phone', $mobile );
+		return get_userdata( $id );
+	}
+
 	/** Turn a user into a marketer (customers / subscribers only; never staff or colleagues). */
 	public static function make_marketer( $uid ) {
 		$u = get_userdata( $uid );
@@ -222,7 +251,11 @@ class KP_Marketer {
 			if ( in_array( KP_ROLE, (array) $u->roles, true ) ) {
 				return new WP_Error( 'kp', 'این کاربر همکار (فروشگاه) است؛ بازاریاب باید حساب جدا داشته باشد.' );
 			}
-			$u->set_role( self::ROLE );
+			if ( KP_Spm_Teams::is_supervisor( $uid ) ) {
+				$u->add_role( self::ROLE ); // a supervisor who also sells keeps the team
+			} else {
+				$u->set_role( self::ROLE );
+			}
 		}
 		if ( '' === self::code_of( $uid ) ) {
 			update_user_meta( $uid, self::CODE, self::generate_code( $uid ) );
@@ -241,10 +274,10 @@ class KP_Marketer {
 		return (int) get_user_meta( $customer_id, self::REF, true );
 	}
 
-	/** Customers that can be tied to a marketer: not staff, not marketers. */
+	/** Customers that can be tied to a marketer: not staff, not marketers, not sales supervisors. */
 	public static function can_be_referred( $uid ) {
 		$u = get_userdata( $uid );
-		return $u && ! self::is_marketer( $uid ) && ! KP_Auth::is_staff( $u );
+		return $u && ! self::is_marketer( $uid ) && ! KP_Spm_Teams::is_supervisor( $uid ) && ! KP_Auth::is_staff( $u );
 	}
 
 	/**
@@ -1055,7 +1088,7 @@ class KP_Marketer {
 		add_submenu_page( KP_Admin::PARENT, 'بازاریابان و پورسانت', 'بازاریابان' . ( $n ? ' <span class="awaiting-mod">' . (int) $n . '</span>' : '' ), 'manage_woocommerce', self::PAGE, array( __CLASS__, 'render' ) );
 	}
 
-	private static function admin_url( $args = array() ) {
+	public static function admin_url( $args = array() ) {
 		return add_query_arg( $args, admin_url( 'admin.php?page=' . self::PAGE ) );
 	}
 
@@ -1071,6 +1104,7 @@ class KP_Marketer {
 			<?php if ( ! self::enabled() ) : ?><div class="notice notice-warning"><p>کد بازاریاب در تنظیمات خاموش است؛ پیوندها و کدها پذیرفته نمی‌شوند و پورسانتی ثبت نمی‌شود. <a href="<?php echo esc_url( KP_Settings::url( 'marketers' ) ); ?>">تنظیمات</a></p></div><?php endif; ?>
 			<nav class="nav-tab-wrapper">
 				<a class="nav-tab <?php echo 'list' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( self::admin_url() ); ?>">بازاریابان</a>
+				<a class="nav-tab <?php echo 'supervisors' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( KP_Supervisor::admin_url() ); ?>">سرپرستان</a>
 				<a class="nav-tab <?php echo 'commissions' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( self::admin_url( array( 'tab' => 'commissions' ) ) ); ?>">پورسانت‌ها و پرداخت</a>
 				<a class="nav-tab <?php echo 'add' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( self::admin_url( array( 'tab' => 'add' ) ) ); ?>">+ افزودن بازاریاب</a>
 			</nav>
@@ -1088,6 +1122,8 @@ class KP_Marketer {
 			<?php
 			if ( 'add' === $tab || ( 'edit' === $tab && ! empty( $_GET['user'] ) ) ) { // phpcs:ignore
 				self::render_form( 'edit' === $tab ? (int) $_GET['user'] : 0 ); // phpcs:ignore
+			} elseif ( 'supervisors' === $tab ) {
+				KP_Supervisor::render_admin();
 			} elseif ( 'commissions' === $tab ) {
 				self::render_commissions();
 			} else {
@@ -1133,7 +1169,7 @@ class KP_Marketer {
 					<td><b><?php echo esc_html( self::name_of( $u->ID ) ); ?></b><br><small dir="ltr"><?php echo esc_html( get_user_meta( $u->ID, 'kp_mobile', true ) ); ?></small></td>
 					<td><code class="kp-code" dir="ltr"><?php echo esc_html( self::code_of( $u->ID ) ); ?></code></td>
 					<td><span class="<?php echo $on ? 'kp-on' : 'kp-off'; ?>"><?php echo $on ? '● فعال' : '● غیرفعال'; ?></span><br><a href="<?php echo esc_url( $tog ); ?>" onclick="return confirm('<?php echo $on ? 'کد غیرفعال شود؟ از این پس پورسانتی ثبت نمی‌شود.' : 'کد فعال شود؟'; ?>');"><?php echo $on ? 'غیرفعال کردن' : 'فعال کردن'; ?></a></td>
-					<td><?php $ri = self::rate_info( $u->ID ); echo esc_html( KP_Jalali::fa( $ri[0] ) ); ?>٪ <small>(<?php echo esc_html( self::rate_source_label( $ri[1] ) ); ?>)</small><?php $sp = KP_Spm_Teams::supervisor_of( $u->ID ); echo $sp ? '<br><small>تیم ' . esc_html( self::name_of( $sp ) ) . '</small>' : ''; ?></td>
+					<td><?php $ri = self::rate_info( $u->ID ); echo esc_html( KP_Jalali::fa( $ri[0] ) ); ?>٪ <small>(<?php echo esc_html( self::rate_source_label( $ri[1] ) ); ?>)</small><?php $sp = KP_Supervisor::valid_supervisor_of( $u->ID ); echo $sp ? '<br><small>تیم <a href="' . esc_url( KP_Supervisor::admin_url( array( 'user' => $sp ) ) ) . '">' . esc_html( self::name_of( $sp ) ) . '</a></small>' : ''; ?></td>
 					<td><a href="<?php echo esc_url( admin_url( 'users.php?kp_marketer=' . $u->ID ) ); ?>"><?php echo esc_html( KP_Jalali::fa( isset( $cust[ $u->ID ] ) ? $cust[ $u->ID ] : 0 ) ); ?></a></td>
 					<td><?php echo wp_kses_post( wc_price( $g( $u->ID, 'pending', 'b' ) + $g( $u->ID, 'approved', 'b' ) + $g( $u->ID, 'paid', 'b' ) ) ); ?></td>
 					<td><b><?php echo wp_kses_post( wc_price( $g( $u->ID, 'approved', 's' ) ) ); ?></b><?php if ( $g( $u->ID, 'approved', 's' ) > 0 ) : ?><br><a href="<?php echo esc_url( self::admin_url( array( 'tab' => 'commissions', 'marketer' => $u->ID, 'status' => 'approved' ) ) ); ?>">ثبت پرداخت</a><?php endif; ?></td>
@@ -1164,7 +1200,7 @@ class KP_Marketer {
 					<?php endif; ?>
 					<tr><th>کد بازاریاب</th><td><input type="text" name="code" value="<?php echo esc_attr( $edit ? self::code_of( $uid ) : '' ); ?>" dir="ltr" maxlength="16" style="text-transform:uppercase"><p class="description">۴ تا ۱۶ حرف لاتین یا رقم (مثلاً ALI20). خالی = ساخت خودکار.<?php echo $edit ? ' تغییر کد، پیوند پیشین را از کار می‌اندازد؛ مشتریان قبلی وصل می‌مانند.' : ''; ?></p></td></tr>
 					<tr><th>درصد پورسانت</th><td><input type="text" name="rate" value="<?php echo esc_attr( $edit ? get_user_meta( $uid, self::RATE, true ) : '' ); ?>" dir="ltr" size="6"> ٪ <p class="description">خالی = بر اساس سطح بازاریاب (اگر در «مرکز عملکرد ← امتیاز و سطح» روشن باشد) وگرنه پیش‌فرض (<?php echo esc_html( KP_Jalali::fa( (float) KP_Settings::get( 'mkt_rate' ) ) ); ?>٪).<?php if ( $edit ) : $ri = self::rate_info( $uid ); ?> درصد فعلی: <b><?php echo esc_html( KP_Jalali::fa( $ri[0] ) ); ?>٪</b> (<?php echo esc_html( self::rate_source_label( $ri[1] ) ); ?>).<?php endif; ?> تغییر درصد فقط روی سپارش‌ها و فاکتورهای تازه اثر دارد.</p></td></tr>
-					<?php $sups = KP_Spm_Teams::supervisors(); if ( $sups ) : $cur = $edit ? KP_Spm_Teams::supervisor_of( $uid ) : 0; ?><tr><th>سرپرست فروش (تیم)</th><td><select name="supervisor"><option value="0">— بدون سرپرست —</option><?php foreach ( $sups as $sp ) : ?><option value="<?php echo (int) $sp->ID; ?>" <?php selected( $cur, (int) $sp->ID ); ?>><?php echo esc_html( self::name_of( $sp->ID ) ); ?></option><?php endforeach; ?></select><p class="description">سرپرست فقط بازاریابان تیم خودش را در فاکتورها و مرکز عملکرد می‌بیند.</p></td></tr><?php endif; ?>
+					<?php $sups = KP_Spm_Teams::supervisors(); if ( ! $sups ) : ?><tr><th>سرپرست فروش (تیم)</th><td>هنوز سرپرستی تعریف نشده است. <a href="<?php echo esc_url( KP_Supervisor::admin_url( array( 'new' => 1 ) ) ); ?>">افزودن سرپرست فروش</a></td></tr><?php elseif ( ! $edit || ! KP_Spm_Teams::is_supervisor( $uid ) ) : $cur = $edit ? KP_Spm_Teams::supervisor_of( $uid ) : 0; ?><tr><th>سرپرست فروش (تیم)</th><td><select name="supervisor"><option value="0">— بدون سرپرست —</option><?php foreach ( $sups as $sp ) : ?><option value="<?php echo (int) $sp->ID; ?>" <?php selected( $cur, (int) $sp->ID ); ?>><?php echo esc_html( self::name_of( $sp->ID ) ); ?></option><?php endforeach; ?></select><p class="description">سرپرست فقط بازاریابان تیم خودش را در فاکتورها و مرکز عملکرد می‌بیند.</p></td></tr><?php endif; ?>
 					<tr><th>وضعیت</th><td><label><input type="checkbox" name="active" value="1" <?php checked( ! $edit || '1' === get_user_meta( $uid, self::ACTIVE, true ) ); ?>> کد فعال است</label></td></tr>
 					<tr><th>یادداشت</th><td><input type="text" name="note" class="large-text" placeholder="مثلاً منطقه یا شمارهٔ کارت برای واریز"></td></tr>
 				</table>
@@ -1253,26 +1289,9 @@ class KP_Marketer {
 		$is_new = ! $uid;
 		$before = $uid ? self::audit_state( $uid ) : null;
 		if ( ! $uid ) {
-			$mobile = KP_Auth::normalize_mobile( isset( $in['mobile'] ) ? $in['mobile'] : '' );
-			if ( '' === $mobile ) {
-				self::back( 'شمارهٔ موبایل درست نیست.', array( 'tab' => 'add' ), true );
-			}
-			$u = KP_Auth::find_user_by_mobile( $mobile );
-			if ( ! $u ) {
-				$id = wp_insert_user( array(
-					'user_login'   => $mobile,
-					'user_pass'    => wp_generate_password( 24 ),
-					'first_name'   => sanitize_text_field( isset( $in['first_name'] ) ? $in['first_name'] : '' ),
-					'last_name'    => sanitize_text_field( isset( $in['last_name'] ) ? $in['last_name'] : '' ),
-					'display_name' => trim( sanitize_text_field( ( isset( $in['first_name'] ) ? $in['first_name'] : '' ) . ' ' . ( isset( $in['last_name'] ) ? $in['last_name'] : '' ) ) ) ? trim( sanitize_text_field( $in['first_name'] . ' ' . $in['last_name'] ) ) : $mobile,
-					'role'         => 'customer',
-				) );
-				if ( is_wp_error( $id ) ) {
-					self::back( 'ساخت حساب ناموفق بود: ' . $id->get_error_message(), array( 'tab' => 'add' ), true );
-				}
-				update_user_meta( $id, 'kp_mobile', $mobile );
-				update_user_meta( $id, 'billing_phone', $mobile );
-				$u = get_userdata( $id );
+			$u = self::account_for_mobile( isset( $in['mobile'] ) ? $in['mobile'] : '', isset( $in['first_name'] ) ? $in['first_name'] : '', isset( $in['last_name'] ) ? $in['last_name'] : '' );
+			if ( is_wp_error( $u ) ) {
+				self::back( $u->get_error_message(), array( 'tab' => 'add' ), true );
 			}
 			$uid = $u->ID;
 			$r   = self::make_marketer( $uid );
@@ -1382,6 +1401,8 @@ class KP_Marketer {
 		echo '<h2>بازاریاب (کوشا پلاس)</h2><table class="form-table">';
 		if ( self::is_marketer( $user->ID ) ) {
 			echo '<tr><th>کد و وضعیت</th><td><code dir="ltr">' . esc_html( self::code_of( $user->ID ) ) . '</code> — ' . ( self::is_active( $user->ID ) ? '<b style="color:#00631d">فعال</b>' : '<b style="color:#b32d2e">غیرفعال</b>' ) . ' — ' . esc_html( KP_Jalali::fa( self::rate_of( $user->ID ) ) ) . '٪ <a href="' . esc_url( self::admin_url( array( 'tab' => 'edit', 'user' => $user->ID ) ) ) . '">ویرایش</a></td></tr>';
+			$sp = KP_Supervisor::valid_supervisor_of( $user->ID );
+			echo '<tr><th>سرپرست فروش</th><td>' . ( $sp ? '<a href="' . esc_url( KP_Supervisor::admin_url( array( 'user' => $sp ) ) ) . '">' . esc_html( self::name_of( $sp ) ) . '</a>' : '—' ) . '</td></tr>';
 		} elseif ( self::can_be_referred( $user->ID ) ) {
 			$cur = self::marketer_of( $user->ID );
 			wp_nonce_field( 'kp_mkt_user', 'kp_mkt_user_nonce' );
@@ -1397,6 +1418,9 @@ class KP_Marketer {
 				echo '<p class="description">از ' . esc_html( $at ? KP_Jalali::from_ymd( substr( $at, 0, 10 ) ) : '—' ) . ' از راه ' . esc_html( isset( $via[ $v ] ) ? $via[ $v ] : $v ) . '. تغییر، فقط روی سپارش‌های بعدی اثر دارد.</p>';
 			}
 			echo '</td></tr>';
+		}
+		if ( KP_Spm_Teams::is_supervisor( $user->ID ) ) {
+			echo '<tr><th>سرپرست فروش</th><td>' . esc_html( KP_Jalali::fa( count( KP_Spm_Teams::team_of( $user->ID ) ) ) ) . ' بازاریاب در تیم <a href="' . esc_url( KP_Supervisor::admin_url( array( 'user' => $user->ID ) ) ) . '">تیم و ویرایش</a></td></tr>';
 		}
 		echo '</table>';
 	}
@@ -1419,13 +1443,16 @@ class KP_Marketer {
 	}
 
 	public static function users_column( $cols ) {
-		$cols['kp_mkt'] = 'بازاریاب';
+		$cols['kp_mkt'] = 'بازاریاب / سرپرست';
 		return $cols;
 	}
 
 	public static function users_column_value( $val, $col, $uid ) {
 		if ( 'kp_mkt' !== $col ) {
 			return $val;
+		}
+		if ( KP_Spm_Teams::is_supervisor( $uid ) ) {
+			return '<a href="' . esc_url( KP_Supervisor::admin_url( array( 'user' => $uid ) ) ) . '"><b>سرپرست فروش</b></a> (' . esc_html( KP_Jalali::fa( count( KP_Spm_Teams::team_of( $uid ) ) ) ) . ' بازاریاب)';
 		}
 		if ( self::is_marketer( $uid ) ) {
 			return '<code dir="ltr">' . esc_html( self::code_of( $uid ) ) . '</code> ' . ( self::is_active( $uid ) ? '<span style="color:#00631d">●</span>' : '<span style="color:#b32d2e">●</span>' );

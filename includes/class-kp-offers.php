@@ -10,7 +10,9 @@ defined( 'ABSPATH' ) || exit;
  *    of one brand and deepest category, or one manual «خانوادهٔ هدیه»); the gift is the cheapest item
  *    of that kind in the cart, and the customer may swap it for another of the same price.
  * Offers come from tiers on the product (single-product) or from group rules (brand / category /
- * attribute, with audience and dates). Lines that earned a product offer are not counted again in
+ * attribute, with audience and dates). A «whole brand» group rule is given only when the cart holds
+ * every in-stock product of the rule (at least full_min of each); it is weighed before the ordinary
+ * rules, so a complete basket counts in it and an incomplete one falls back to the ordinary offer. Lines that earned a product offer are not counted again in
  * a group offer. Free lines are separate cart lines (cart item key "kp_offer"), priced 0, not editable.
  */
 class KP_Offers {
@@ -263,7 +265,6 @@ class KP_Offers {
 			'product_aud'    => 'colleague',
 			'notify'         => 1,
 			'gift_choose'    => 1,
-			'step_aud'       => 'colleague',
 			'product_count'  => 'najur',
 			'rules'          => array(),
 		) );
@@ -278,7 +279,7 @@ class KP_Offers {
 		$today = current_time( 'Y-m-d' );
 		$out   = array();
 		foreach ( self::config()['rules'] as $id => $r ) {
-			$r = wp_parse_args( $r, array( 'title' => '', 'active' => 0, 'tax' => '', 'terms' => array(), 'tiers' => array(), 'repeat' => 1, 'count' => 'najur', 'aud' => 'colleague', 'start' => '', 'end' => '' ) );
+			$r = wp_parse_args( $r, array( 'title' => '', 'active' => 0, 'tax' => '', 'terms' => array(), 'tiers' => array(), 'repeat' => 1, 'count' => 'najur', 'full' => 0, 'full_min' => 1, 'aud' => 'colleague', 'start' => '', 'end' => '' ) );
 			if ( empty( $r['active'] ) || ! self::audience_ok( $r['aud'] ) ) {
 				continue;
 			}
@@ -288,10 +289,59 @@ class KP_Offers {
 			if ( ! $r['tiers'] || ! $r['terms'] ) {
 				continue;
 			}
-			$r['count'] = self::count_mode( $r['count'] );
-			$out[ $id ] = $r;
+			$r['count']    = self::count_mode( $r['count'] );
+			$r['full']     = empty( $r['full'] ) ? 0 : 1;
+			$r['full_min'] = max( 1, (int) $r['full_min'] );
+			$out[ $id ]    = $r;
+		}
+		// Whole-brand rules first: a complete basket is counted there, not in the ordinary offer.
+		return array_filter( $out, function ( $r ) { return $r['full']; } ) + array_filter( $out, function ( $r ) { return ! $r['full']; } );
+	}
+
+	/**
+	 * Products a «whole brand» rule requires: published, in-stock products of its terms (parent ids;
+	 * any variation counts for its product). Filter «kp_offer_full_products» to adjust.
+	 */
+	public static function rule_products( array $r ) {
+		static $cache = array();
+		$key = $r['tax'] . ':' . implode( ',', array_map( 'intval', $r['terms'] ) );
+		if ( ! isset( $cache[ $key ] ) ) {
+			$ids = get_posts( array(
+				'post_type'        => 'product',
+				'post_status'      => 'publish',
+				'fields'           => 'ids',
+				'numberposts'      => 500,
+				'suppress_filters' => true,
+				'tax_query'        => array( array( 'taxonomy' => $r['tax'], 'field' => 'term_id', 'terms' => array_map( 'intval', $r['terms'] ) ) ), // phpcs:ignore
+				'meta_query'       => array( array( 'key' => '_stock_status', 'value' => 'outofstock', 'compare' => '!=' ) ), // phpcs:ignore
+			) );
+			$cache[ $key ] = array_values( array_unique( array_map( 'intval', (array) apply_filters( 'kp_offer_full_products', $ids, $r ) ) ) );
+		}
+		return $cache[ $key ];
+	}
+
+	/** Required product ids the cart does not yet hold $min of ($have: product id => quantity). */
+	public static function full_missing( array $required, array $have, $min = 1 ) {
+		$out = array();
+		foreach ( $required as $id ) {
+			if ( ( isset( $have[ $id ] ) ? (int) $have[ $id ] : 0 ) < max( 1, (int) $min ) ) {
+				$out[] = (int) $id;
+			}
 		}
 		return $out;
+	}
+
+	/** «Add these too» for an incomplete whole-brand basket: count and up to three names. */
+	private static function full_hint( array $r, array $missing ) {
+		$names = array();
+		foreach ( array_slice( $missing, 0, 3 ) as $id ) {
+			$p = wc_get_product( $id );
+			if ( $p ) {
+				$names[] = $p->get_name();
+			}
+		}
+		$more = count( $missing ) - count( $names );
+		return 'برای آفر خرید کامل «' . self::rule_label( $r ) . '»، ' . KP_Jalali::fa( count( $missing ) ) . ' کالای دیگر' . ( $r['full_min'] > 1 ? ' (از هر کدام ' . KP_Jalali::fa( $r['full_min'] ) . ' عدد)' : '' ) . ' را هم بردارید: ' . implode( '، ', $names ) . ( $more > 0 ? ' و ' . KP_Jalali::fa( $more ) . ' کالای دیگر' : '' ) . '.';
 	}
 
 	/** Tiers of a product and the id quantities are pooled under (variation or parent). */
@@ -410,7 +460,7 @@ class KP_Offers {
 	 *   'free'  => offer_key => array( product_id, variation_id, variation, qty, value, label, name, parent ),
 	 *   'line'  => paid cart key => array( n, arid, hint ) — what to show under that cart line,
 	 *   'alloc' => chooser id => array( n, cap, budget, options, current, custom, label ),
-	 *   'hints' => array( text ) — kept for the cart box (no longer filled),
+	 *   'hints' => array( text ) — under the cart table: what an incomplete whole-brand basket lacks,
 	 * )
 	 */
 	public static function compute( $cart ) {
@@ -455,19 +505,33 @@ class KP_Offers {
 
 		// Group offers (brand / category / attribute).
 		foreach ( self::active_rules() as $rid => $r ) {
-			$all = array();
+			$all  = array();
+			$have = array();
 			foreach ( $paid as $k => $it ) {
 				if ( ! isset( $used[ $k ] ) && self::in_rule( $it['data'], $r ) ) {
-					$all[]      = $k;
-					$used[ $k ] = 1;
+					$all[]            = $k;
+					$have[ (int) $it['product_id'] ] = ( isset( $have[ (int) $it['product_id'] ] ) ? $have[ (int) $it['product_id'] ] : 0 ) + (int) $it['quantity'];
 				}
 			}
 			if ( ! $all ) {
 				continue;
 			}
+			if ( $r['full'] ) {
+				$required = self::rule_products( $r );
+				$missing  = self::full_missing( $required, $have, $r['full_min'] );
+				if ( ! $required || $missing ) {
+					if ( $required ) {
+						$res['hints'][] = self::full_hint( $r, $missing );
+					}
+					continue; // not complete: these items stay for the ordinary offers
+				}
+			}
+			foreach ( $all as $k ) {
+				$used[ $k ] = 1;
+			}
 			$najur = 'najur' === $r['count'];
 			foreach ( self::piles( $paid, $all, $r['count'] ) as $pk => $pile ) {
-				$label = 'هدیهٔ «' . self::rule_label( $r ) . '»' . ( $najur ? ' (' . KP_Jalali::fa( $pile['qty'] ) . ' عدد ناجور)' : '' );
+				$label = 'هدیهٔ ' . ( $r['full'] ? 'خرید کامل ' : '' ) . '«' . self::rule_label( $r ) . '»' . ( $najur ? ' (' . KP_Jalali::fa( $pile['qty'] ) . ' عدد ناجور)' : '' );
 				self::give( $res, 'g' . $rid . '_' . substr( md5( $pk ), 0, 8 ), $paid, $pile['lines'], $pile['qty'], $r['tiers'], ! empty( $r['repeat'] ), $r['count'], $label, $najur ? 'از همین کالا یا هم‌نوع‌هایش' : 'از همین کالا', $choose, $alloc_s );
 			}
 		}
@@ -1061,7 +1125,7 @@ class KP_Offers {
 		}
 		foreach ( self::active_rules() as $r ) {
 			if ( self::in_rule( $product, $r ) ) {
-				$lines[] = ( 'jur' === $r['count'] ? 'از هر کالای «' . self::rule_label( $r ) . '» (جور، هر رنگ جداگانه)' : 'از کالاهای هم‌نوع «' . self::rule_label( $r ) . '» (ناجور)' ) . ': ' . self::tiers_text( $r['tiers'] ) . ( $r['end'] ? ' — تا ' . KP_Jalali::from_ymd( $r['end'] ) : '' );
+				$lines[] = ( $r['full'] ? 'با خرید همهٔ کالاهای «' . self::rule_label( $r ) . '»' . ( $r['full_min'] > 1 ? ' (از هر کدام ' . KP_Jalali::fa( $r['full_min'] ) . ' عدد)' : '' ) . ' — ' : '' ) . ( 'jur' === $r['count'] ? 'از هر کالای «' . self::rule_label( $r ) . '» (جور، هر رنگ جداگانه)' : 'از کالاهای هم‌نوع «' . self::rule_label( $r ) . '» (ناجور)' ) . ': ' . self::tiers_text( $r['tiers'] ) . ( $r['end'] ? ' — تا ' . KP_Jalali::from_ymd( $r['end'] ) : '' );
 			}
 		}
 		return $lines;
@@ -1174,7 +1238,7 @@ class KP_Offers {
 			}
 			$label = self::rule_label( $r );
 			foreach ( $r['tiers'] as $t ) {
-				$items[] = KP_Jalali::fa( $t[0] ) . ' عدد از «' . $label . '»' . ( 'jur' === $r['count'] ? ' (جور)' : ' (ناجور)' ) . ' = ' . KP_Jalali::fa( $t[1] ) . ' هدیه';
+				$items[] = ( $r['full'] ? 'خرید کامل «' . $label . '»: ' : '' ) . KP_Jalali::fa( $t[0] ) . ' عدد از «' . $label . '»' . ( 'jur' === $r['count'] ? ' (جور)' : ' (ناجور)' ) . ' = ' . KP_Jalali::fa( $t[1] ) . ' هدیه';
 			}
 			if ( $r['end'] ) {
 				$items[] = 'آفر «' . $label . '» تا ' . KP_Jalali::from_ymd( $r['end'] );

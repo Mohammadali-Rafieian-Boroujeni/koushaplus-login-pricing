@@ -47,11 +47,11 @@ class KP_Offers_Admin {
 		) );
 		woocommerce_wp_text_input( array(
 			'id'          => KP_Qty_Step::META,
-			'label'       => 'مضرب افزودن به سبد',
+			'label'       => 'مضرب افزودن به سبد (همکار)',
 			'placeholder' => 'خالی = یکی‌یکی',
 			'type'        => 'number',
 			'desc_tip'    => true,
-			'description' => 'هر کلیک «افزودن به سبد» یا + و − چند عدد از این کالا باشد (مثلاً ۶). خالی یا ۱ = یکی‌یکی. به هدیه وابسته نیست. اینکه برای همکاران باشد یا همه، در برگهٔ هدیه‌های کالایی همکاران تعیین می‌شود.',
+			'description' => 'هر کلیک «افزودن به سبد» یا + و − چند عدد از این کالا باشد (مثلاً ۶). خالی یا ۱ = یکی‌یکی. به هدیه وابسته نیست. برای همکاران و سرپرستان فروش است؛ مشتری عادی همیشه یکی‌یکی می‌خرد.',
 			'custom_attributes' => array( 'min' => '0', 'max' => '1000', 'step' => '1', 'dir' => 'ltr' ),
 		) );
 		echo '</div>';
@@ -104,7 +104,7 @@ class KP_Offers_Admin {
 		woocommerce_wp_text_input( array(
 			'id'            => 'kp_qty_step[' . $loop . ']',
 			'name'          => 'kp_qty_step[' . $loop . ']',
-			'label'         => 'مضرب افزودن به سبد',
+			'label'         => 'مضرب افزودن به سبد (همکار)',
 			'value'         => get_post_meta( $variation->ID, KP_Qty_Step::META, true ),
 			'placeholder'   => 'خالی = همان مضرب محصول',
 			'type'          => 'number',
@@ -158,7 +158,7 @@ class KP_Offers_Admin {
 		</div>
 		<div class="inline-edit-group kp-bulk-edit">
 			<label class="alignleft">
-				<span class="title">مضرب افزودن به سبد</span>
+				<span class="title">مضرب افزودن به سبد (همکار)</span>
 				<span class="input-text-wrap">
 					<select class="kp-bulk-mode" name="kp_bulk_step_mode">
 						<option value="">— بدون تغییر —</option>
@@ -218,7 +218,7 @@ class KP_Offers_Admin {
 	}
 
 	private static function blank_rule() {
-		return array( 'title' => '', 'active' => 1, 'tax' => taxonomy_exists( 'product_brand' ) ? 'product_brand' : 'product_cat', 'terms' => array(), 'tiers' => array(), 'repeat' => 1, 'count' => 'najur', 'aud' => 'colleague', 'start' => '', 'end' => '' );
+		return array( 'title' => '', 'active' => 1, 'tax' => taxonomy_exists( 'product_brand' ) ? 'product_brand' : 'product_cat', 'terms' => array(), 'tiers' => array(), 'repeat' => 1, 'count' => 'najur', 'full' => 0, 'full_min' => 1, 'aud' => 'colleague', 'start' => '', 'end' => '' );
 	}
 
 	/** جور / ناجور explained once, with the example the admin knows. $group: also «هم‌نوع» for group offers. */
@@ -315,6 +315,11 @@ class KP_Offers_Admin {
 				</td></tr>
 				<tr><th>پله‌ها</th><td><input type="text" name="tiers" value="<?php echo esc_attr( KP_Offers::format_tiers( $r['tiers'] ) ); ?>" dir="ltr" placeholder="12:1, 24:3" required>
 					<label style="margin-inline-start:12px"><input type="checkbox" name="repeat" value="1" <?php checked( $r['repeat'] ); ?>> پلهٔ آخر تکرار شود (۲۴ عدد با 12:1 = ۲ هدیه)</label></td></tr>
+				<tr><th>خرید کامل برند</th><td>
+					<label><input type="checkbox" name="full" value="1" <?php checked( $r['full'] ); ?>> این هدیه فقط وقتی داده شود که مشتری <b>همهٔ کالاهای موجود</b> این برند/دسته را بردارد</label>
+					<p>از هر کالا دست‌کم <input type="number" name="full_min" value="<?php echo (int) $r['full_min']; ?>" min="1" max="1000" style="width:70px"> عدد
+					<?php if ( $r['full'] && $r['terms'] ) : ?> — اکنون <b><?php echo esc_html( KP_Jalali::fa( count( KP_Offers::rule_products( $r ) ) ) ); ?></b> کالای موجود لازم است<?php endif; ?></p>
+					<p class="description">برای آفر جداگانهٔ کسانی که کل برند را می‌خرند: یک هدیهٔ گروهی دیگر برای همان برند بسازید، این گزینه را بزنید و پله‌های ویژه‌اش را بنویسید. وقتی سبد کامل باشد کالاها فقط در این هدیه شمرده می‌شوند؛ اگر کامل نباشد هدیهٔ معمولی برند داده می‌شود و زیر سبد نوشته می‌شود چه کالاهایی مانده است. کالاهای ناموجود لازم نیستند و هر تنوعِ یک محصول برای آن محصول بس است.</p></td></tr>
 				<tr><th>شمارش</th><td><?php self::radios( 'count', array( 'jur' => array( 'جور', $h['jur'] ), 'najur' => array( 'ناجور', $h['najur'] ) ), KP_Offers::count_mode( $r['count'] ) ); ?></td></tr>
 				<tr><th>برای</th><td><?php self::audience_select( 'aud', $r['aud'] ); ?></td></tr>
 				<tr><th>بازهٔ زمانی (شمسی)</th><td>از <input type="text" name="start" value="<?php echo esc_attr( $r['start'] ? KP_Jalali::short( $r['start'] ) : '' ); ?>" dir="ltr" placeholder="1405/09/01" size="11"> تا <input type="text" name="end" value="<?php echo esc_attr( $r['end'] ? KP_Jalali::short( $r['end'] ) : '' ); ?>" dir="ltr" placeholder="1405/09/30" size="11"> <span class="description">خالی = بی‌پایان</span></td></tr>
@@ -337,7 +342,7 @@ class KP_Offers_Admin {
 			<?php if ( ! $cfg['rules'] ) : ?><tr><td colspan="7">هنوز هدیهٔ گروهی نساخته‌اید.</td></tr><?php endif; ?>
 			<?php foreach ( $cfg['rules'] as $id => $r ) : $r = wp_parse_args( $r, self::blank_rule() ); ?>
 				<tr>
-					<td><strong><a href="<?php echo esc_url( add_query_arg( 'edit', $id, $base ) ); ?>"><?php echo esc_html( KP_Offers::rule_label( $r ) ); ?></a></strong><br><small><?php echo esc_html( isset( $taxes[ $r['tax'] ] ) ? $taxes[ $r['tax'] ] : $r['tax'] ); ?></small></td>
+					<td><strong><a href="<?php echo esc_url( add_query_arg( 'edit', $id, $base ) ); ?>"><?php echo esc_html( KP_Offers::rule_label( $r ) ); ?></a></strong><?php echo $r['full'] ? ' <span style="background:#fcf0e3;color:#8a4b00;border-radius:3px;padding:1px 6px;font-size:11px">خرید کامل' . ( $r['full_min'] > 1 ? ' — از هر کدام ' . esc_html( KP_Jalali::fa( $r['full_min'] ) ) : '' ) . '</span>' : ''; ?><br><small><?php echo esc_html( isset( $taxes[ $r['tax'] ] ) ? $taxes[ $r['tax'] ] : $r['tax'] ); ?></small></td>
 					<td><?php echo esc_html( KP_Offers::tiers_text( $r['tiers'] ) ); ?><?php echo $r['repeat'] ? ' <small>(تکرار)</small>' : ''; ?></td>
 					<td><?php echo esc_html( KP_Offers::count_options()[ KP_Offers::count_mode( $r['count'] ) ] ); ?></td>
 					<td><?php echo 'all' === $r['aud'] ? 'همه' : 'همکاران'; ?></td>
@@ -375,7 +380,7 @@ class KP_Offers_Admin {
 
 			<h2>مضرب افزودن به سبد</h2>
 			<table class="form-table">
-				<tr><th>برای</th><td><?php self::audience_select( 'step_aud', $cfg['step_aud'] ); ?>
+				<tr><th>برای</th><td><b>همکاران و سرپرستان فروش</b> — مشتری عادی و بازاریاب همیشه یکی‌یکی می‌خرند.
 					<p class="description">شمار هر کلیک را برای هر کالا در فیلد «مضرب افزودن به سبد» (ویرایش محصول، تنوع‌ها یا ویرایش دسته‌جمعی) بنویسید؛ مثلاً ۶ یعنی هر کلیک «افزودن به سبد» یا + و − شش عدد. خالی یا ۱ = یکی‌یکی. به هدیه وابسته نیست.</p></td></tr>
 			</table>
 			<?php submit_button( 'ذخیرهٔ تنظیمات' ); ?>
@@ -420,6 +425,8 @@ class KP_Offers_Admin {
 			'terms'  => array_values( array_unique( $terms ) ),
 			'tiers'  => $tiers,
 			'repeat' => empty( $in['repeat'] ) ? 0 : 1,
+			'full'     => empty( $in['full'] ) ? 0 : 1,
+			'full_min' => isset( $in['full_min'] ) ? max( 1, min( 1000, (int) $in['full_min'] ) ) : 1,
 			'count'  => KP_Offers::count_mode( isset( $in['count'] ) ? (string) $in['count'] : '' ),
 			'aud'    => isset( $in['aud'] ) && 'all' === $in['aud'] ? 'all' : 'colleague',
 			'start'  => KP_Jalali::parse( isset( $in['start'] ) ? $in['start'] : '' ),
@@ -456,7 +463,7 @@ class KP_Offers_Admin {
 		$cfg['repeat_product'] = empty( $_POST['repeat_product'] ) ? 0 : 1; // phpcs:ignore
 		$cfg['notify']         = empty( $_POST['notify'] ) ? 0 : 1; // phpcs:ignore
 		$cfg['gift_choose']    = empty( $_POST['gift_choose'] ) ? 0 : 1; // phpcs:ignore
-		$cfg['step_aud']       = isset( $_POST['step_aud'] ) && 'all' === $_POST['step_aud'] ? 'all' : 'colleague'; // phpcs:ignore
+		unset( $cfg['step_aud'] ); // before v1.30.2: the multiple could be for everyone
 		$cfg['product_count']  = isset( $_POST['product_count'] ) && 'jur' === $_POST['product_count'] ? 'jur' : 'najur'; // phpcs:ignore
 		unset( $cfg['step_mode'], $cfg['mix'], $cfg['mix_tax'], $cfg['gift_tax'], $cfg['gift_pool'], $cfg['gift_similar'] ); // retired settings
 		$cfg['product_aud']    = isset( $_POST['product_aud'] ) && 'all' === $_POST['product_aud'] ? 'all' : 'colleague'; // phpcs:ignore

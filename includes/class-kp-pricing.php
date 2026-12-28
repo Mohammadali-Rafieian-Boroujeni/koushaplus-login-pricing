@@ -3,7 +3,7 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Two prices: guests and ordinary customers see the normal (retail) price;
- * users with the colleague role see the wholesale price stored in _kp_wholesale_price.
+ * colleagues and sales supervisors see and pay the wholesale price stored in _kp_wholesale_price.
  */
 class KP_Pricing {
 
@@ -41,6 +41,19 @@ class KP_Pricing {
 		return in_array( KP_ROLE, (array) $u->roles, true );
 	}
 
+	/**
+	 * Who buys at the colleague price: colleagues and sales supervisors. Only the price — cheque
+	 * settlement, credit and gifts stay with is_colleague().
+	 */
+	public static function pays_wholesale() {
+		return self::is_colleague() || ( is_user_logged_in() && KP_Spm_Teams::is_supervisor( get_current_user_id() ) );
+	}
+
+	/** Sales staff who quote shops (no «are you a colleague?» hint for them). */
+	public static function is_quoter() {
+		return is_user_logged_in() && ( KP_Marketer::is_marketer() || KP_Spm_Teams::is_supervisor( get_current_user_id() ) );
+	}
+
 	/** Wholesale price for a product/variation, or null if none is set. */
 	public static function wholesale( $product ) {
 		$v = $product->get_meta( self::META, true );
@@ -56,7 +69,7 @@ class KP_Pricing {
 	/* ---------- price filters ---------- */
 
 	public static function filter_price( $price, $product ) {
-		if ( ! self::is_colleague() || $product->get_meta( '_kp_offer_free', true ) ) {
+		if ( ! self::pays_wholesale() || $product->get_meta( '_kp_offer_free', true ) ) {
 			return $price; // free offer lines stay at 0
 		}
 		$w = self::wholesale( $product );
@@ -64,7 +77,7 @@ class KP_Pricing {
 	}
 
 	public static function filter_variation_prices_price( $price, $variation, $parent ) {
-		if ( ! self::is_colleague() ) {
+		if ( ! self::pays_wholesale() ) {
 			return $price;
 		}
 		$w = self::wholesale( $variation );
@@ -73,13 +86,13 @@ class KP_Pricing {
 
 	/** Keeps WooCommerce's variation-price cache from mixing the two audiences. */
 	public static function variation_hash( $hash, $product, $for_display ) {
-		$hash[] = self::is_colleague() ? 'kp_colleague' : 'kp_retail';
+		$hash[] = self::pays_wholesale() ? 'kp_colleague' : 'kp_retail';
 		return $hash;
 	}
 
 	public static function price_html( $html, $product ) {
-		if ( ! self::is_colleague() ) {
-			return class_exists( 'KP_Marketer' ) && KP_Marketer::is_marketer() ? self::marketer_price_html( $html, $product ) : $html;
+		if ( ! self::pays_wholesale() ) {
+			return self::is_quoter() ? self::marketer_price_html( $html, $product ) : $html;
 		}
 
 		if ( $product->is_type( 'variable' ) ) {
@@ -138,7 +151,7 @@ class KP_Pricing {
 
 	public static function guest_hint() {
 		global $product;
-		if ( ! $product || self::is_colleague() || ! KP_Settings::get( 'guest_hint' ) || ( class_exists( 'KP_Marketer' ) && KP_Marketer::is_marketer() ) ) {
+		if ( ! $product || self::is_colleague() || ! KP_Settings::get( 'guest_hint' ) || self::is_quoter() ) {
 			return;
 		}
 		$has = null !== self::wholesale( $product );
